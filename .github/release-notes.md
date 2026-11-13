@@ -1,48 +1,27 @@
-Polynya 1.2.0 adds background release checks, a configurable launcher hotkey, and installation through Scoop and WinGet.
+Polynya 1.2.0 adds background release checks, a configurable launcher hotkey, and distribution through Scoop and WinGet.
 
 ## What's new
 
-* **Release checks in the background and on demand.** Polynya checks GitHub Releases after startup and then once a day. A newer stable version is announced once in the notification stack. In **Settings → About**, the update button shows the available version and opens its release page; you can also start a check manually. The checker announces releases and opens their pages; it does not replace application files automatically.
-* **Choose the launcher hotkey by pressing it.** Open **Settings → Launcher hotkey**, click the current binding and press your preferred combination. **Esc** cancels recording; **Delete** disables the hotkey. `Alt+Space` remains the default, and the launcher can still be opened with the magnifier. The binding is also stored as `hotkey.launcher` in `config.ini`.
-* **Scoop and WinGet distribution.** Stable release publication now generates package manifests from the tagged sources and the final release files. Everything is declared as a required dependency. Scoop preserves settings, logs and custom modules across updates and reinstalls, and switches the core and bundled modules together on rollback. WinGet catalog availability follows Microsoft's manifest validation.
-* **English, Russian, Chinese and Japanese.** The new update states, hotkey recorder and error messages are localized in all four interface languages.
+* **Background and manual release checks.** Polynya checks GitHub Releases after startup and then once a day. A newer stable version is announced once in the notification stack. In **Settings → About**, the update button shows the available version and opens its release page; the same button starts a manual check. Updates are installed with the installer or package manager, or by replacing the portable files.
+* **Configurable launcher hotkey.** In **Settings → Launcher hotkey**, click the current binding and press the combination you want to use. **Esc** cancels recording; **Delete** disables the hotkey. `Alt+Space` remains the default, and the magnifier still opens the launcher. The binding is saved as `hotkey.launcher` in `config.ini`. The recorder, update states and error messages are available in English, Russian, Chinese and Japanese.
+* **Scoop and WinGet packages.** Polynya can be installed and updated through either package manager, with Everything declared as a required dependency. Package manifests are generated from the tagged sources and final release files when a stable release is published. WinGet availability follows Microsoft's catalog validation. Installation and update commands are listed in the **[README](https://github.com/lyoraeth/polynya#installation)**.
 
-## Installation and updates
+## Fixes
 
-**WinGet:**
+* **Silent installation and uninstall.** Silent setup no longer launches Polynya or invokes its bundled Everything and notification-package installers. Silent uninstall keeps settings and logs without asking a question; interactive uninstall still offers the choice to delete them.
+* **Scoop updates and rollback.** The core and bundled modules switch versions together. Settings, logs, custom modules and autostart are preserved, and ordinary updates keep the existing notification identity package. Close Polynya with `polynya quit` before updating and launch it again afterwards.
+* **Package operation errors.** Scoop lifecycle hooks stop on file or registry errors and keep the autostart retry marker if restoration fails. Conflicting module paths are reported explicitly, preserving the user's files.
 
-```powershell
-winget install --id lyoraeth.Polynya --exact --source winget
-```
+---
 
-Update an existing installation with `winget upgrade --id lyoraeth.Polynya --exact`.
-
-**Scoop:**
-
-```powershell
-scoop bucket add extras
-scoop bucket add polynya https://github.com/lyoraeth/polynya
-scoop install polynya/polynya
-```
-
-Start and configure Everything for file search. To update Polynya, run `polynya quit`, then `scoop update polynya`, and launch Polynya again. The experimental notification identity package is kept during ordinary Scoop updates and removed on uninstall.
-
-**Direct downloads:** choose the files for your architecture from the assets below.
+## Which file to download
 
 | File | For whom |
 | :--- | :--- |
-| **`Polynya-1.2.0-x64-setup.exe`** | **Most people.** Installs for the current user, lets you choose modules and can install Everything for file search. Run a newer installer to update in place while keeping your settings. |
-| **`Polynya-1.2.0-arm64-setup.exe`** | The same installer built natively for Windows on ARM. |
-| **`…-portable.zip` + `…-modules.zip`** | Extract both archives for the same architecture into one folder and run `polynya.exe`. Settings and logs stay there. To update, close Polynya and extract the new archives over the existing files, keeping your `data` and `logs` folders. |
+| **`Polynya-1.2.0-x64-setup.exe`** | **Most people.** Installs for the current user, lets you pick modules and optionally installs Everything for file search. Updates in place and keeps your settings. |
+| **`Polynya-1.2.0-arm64-setup.exe`** | The same installer built natively for Windows on ARM (Snapdragon and others). |
+| **`…-portable.zip` + `…-modules.zip`** | **Portable version:** unpack both archives into the same folder and run `polynya.exe`. Settings and logs stay in that folder. |
 
-## Packaging fixes
+> **Requirements & SmartScreen:** Windows 11 only (Windows 10 is not supported). Builds are not code-signed yet, so if Windows shows *"Windows protected your PC"* on first run, click **More info → Run anyway**.
 
-* Silent installation no longer launches Polynya or its bundled Everything and notification-package installers. Package managers handle their dependencies.
-* Silent uninstall keeps settings and logs without asking a question. Interactive uninstall still offers the choice to delete them.
-* Scoop lifecycle failures stop the operation instead of reporting success with incomplete files or autostart state. User data and third-party module directories are preserved; conflicting paths are reported explicitly.
-
-> **Requirements & SmartScreen:** Windows 11, build 22000 or newer, on x64 or ARM64. Builds are not code-signed yet; if Windows shows *"Windows protected your PC"*, choose **More info → Run anyway**. Everything and the optional experimental notification-package setup may request UAC. Run Polynya itself as a regular user.
-
-**Documentation:** [User guide](https://github.com/lyoraeth/polynya/blob/main/docs/guide.md) · [Limitations and FAQ](https://github.com/lyoraeth/polynya/blob/main/docs/troubleshooting.md) · [Module API](https://github.com/lyoraeth/polynya/blob/main/docs/module-api.md) · [На русском](https://github.com/lyoraeth/polynya/blob/main/README.ru.md)
-
-**Full changelog:** https://github.com/lyoraeth/polynya/compare/v1.1.1...v1.2.0
+**Documentation:** [User guide](https://github.com/lyoraeth/polynya/blob/main/docs/guide.md) · [Limitations and FAQ](https://github.com/lyoraeth/polynya/blob/main/docs/troubleshooting.md) · [Module API](https://github.com/lyoraeth/polynya/blob/main/docs/module-api.md) · [Module examples](https://github.com/lyoraeth/polynya/blob/main/docs/module-examples.md) · [На русском](https://github.com/lyoraeth/polynya/blob/main/README.ru.md)
