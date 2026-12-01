@@ -134,7 +134,7 @@
 | :--- | :--- | :--- | :--- |
 | `taskbar_height` | DIP 数值（100% 缩放下的像素）/ 空 | *取自系统* | 手动覆盖任务栏高度（通常自动检测）。 |
 | `city` | 城市名 / 空 | *按定位* | 天气预报的城市（为空时使用 Windows 定位）。 |
-| `language` | `ru`、`en`、`zh`、`ja` / 空 | *Windows 语言* | 界面和内置模块的语言。 |
+| `language` | `ru`、`en`、`zh`、`ja`、`tr` / 空 | *Windows 语言* | 界面和内置模块的语言。 |
 | `terminal_notify` | 秒（`0` 为关闭） | `10` | 终端长时间命令通知的时间阈值。 |
 | `modules_off` | 以空格分隔的 `id` | *空* | 已禁用的普通模块（例如 `agents picker`）。 |
 | `modules_on` | 以空格分隔的 `id` | *空* | 已启用的实验性模块（例如 `notify`）。 |

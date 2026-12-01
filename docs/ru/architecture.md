@@ -115,7 +115,7 @@ src/
   package.rs     установка и проверка sparse-пакета Polynya.Notify
   settings.rs    встроенные экраны настроек
   config.rs      чтение и запись config.ini
-  i18n.rs        таблицы локализации интерфейса (ru, en, zh, ja)
+  i18n.rs        таблицы локализации интерфейса (ru, en, zh, ja, tr)
   install.rs     перенос бинарника и модулей в %LOCALAPPDATA% (кроме портативной версии)
   autostart.rs   управление ключом автозапуска в реестре
   gfx.rs         инициализация D3D11 / D2D1 / DComp, эффекты и прогрев шейдеров

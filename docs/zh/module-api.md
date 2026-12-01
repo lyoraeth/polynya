@@ -60,7 +60,7 @@ selection = true             # 可选：按快捷键时发送所选文本
 search = true                # 可选：false 表示不在搜索中显示（仅快捷键和菜单）
 ```
 
-**多语言字符串**（`name`、`title`、`hint`）可以是普通字符串，也可以是按语言区分的表：`ru`、`en`、`zh`、`ja`。缺少某种语言时回退到 `en`。
+**多语言字符串**（`name`、`title`、`hint`）可以是普通字符串，也可以是按语言区分的表：`ru`、`en`、`zh`、`ja`、`tr`。缺少某种语言时回退到 `en`。
 
 ### 主界面及其功能
 
@@ -108,7 +108,7 @@ hotkey.devtools.convert =
 | 变量 | 值 |
 | :--- | :--- |
 | `POLYNYA_MODULE` | 模块 id |
-| `POLYNYA_LANG` | 界面语言：`ru`、`en`、`zh`、`ja` |
+| `POLYNYA_LANG` | 界面语言：`ru`、`en`、`zh`、`ja`、`tr` |
 | `POLYNYA_API` | 核心的协议版本 |
 | `POLYNYA_VERSION` | Polynya 的版本 |
 

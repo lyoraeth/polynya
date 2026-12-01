@@ -166,6 +166,7 @@ fn lang_code(l: Option<Lang>) -> &'static str {
         Some(Lang::En) => "en",
         Some(Lang::Zh) => "zh",
         Some(Lang::Ja) => "ja",
+        Some(Lang::Tr) => "tr",
     }
 }
 
@@ -322,6 +323,7 @@ fn lang_name(l: Option<Lang>) -> &'static str {
         Some(Lang::En) => "English",
         Some(Lang::Zh) => "中文",
         Some(Lang::Ja) => "日本語",
+        Some(Lang::Tr) => "Türkçe",
     }
 }
 
@@ -359,7 +361,7 @@ pub fn select(id: &str, text: Option<String>) -> (Act, Option<Change>) {
         }
         "lang" => {
             remember(&c);
-            let l = next(&[None, Some(Lang::Ru), Some(Lang::En), Some(Lang::Zh), Some(Lang::Ja)], c.language);
+            let l = next(&[None, Some(Lang::Ru), Some(Lang::En), Some(Lang::Zh), Some(Lang::Ja), Some(Lang::Tr)], c.language);
             config::set("language", lang_code(l));
             settle();
             (here(main()), None)

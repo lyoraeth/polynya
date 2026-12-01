@@ -89,11 +89,26 @@ const JA: Strings = Strings {
     logout_q: "サインアウトしますか？",
 };
 
+const TR: Strings = Strings {
+    about: "Hakkında",
+    settings: "Ayarlar",
+    taskmgr: "Görev Yöneticisi",
+    sleep: "Uyku",
+    restart: "Yeniden başlat",
+    restart_q: "Yeniden başlatılsın mı?",
+    shutdown: "Bilgisayarı kapat",
+    shutdown_q: "Bilgisayar kapatılsın mı?",
+    lock: "Kilitle",
+    logout: "Oturumu kapat",
+    logout_q: "Oturum kapatılsın mı?",
+};
+
 pub fn strings() -> &'static Strings {
     match proto::language() {
         "ru" => &RU,
         "zh" => &ZH,
         "ja" => &JA,
+        "tr" => &TR,
         _ => &EN,
     }
 }

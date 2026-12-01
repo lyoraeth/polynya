@@ -101,6 +101,21 @@ const JA: Strings = Strings {
     min: "分",
 };
 
+const TR: Strings = Strings {
+    title: "Hakkında",
+    cpu: "İşlemci",
+    memory: "Bellek",
+    gpu: "Grafik kartı",
+    disk: "Disk",
+    uptime: "Çalışma süresi",
+    gb: "GB",
+    used: "kullanılan",
+    free: "boş",
+    d: "g",
+    h: "sa",
+    min: "dk",
+};
+
 fn reg_str(key: &str, value: &str) -> Option<String> {
     let mut buf = [0u16; 256];
     let mut size = size_of_val(&buf) as u32;
@@ -133,11 +148,11 @@ fn tidy(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Formats a float to 1 decimal place, using a comma for Russian locale.
-fn num(v: f64, ru: bool) -> String {
+/// Formats a float to 1 decimal place, using a comma for Russian and Turkish locales.
+fn num(v: f64, comma_decimal: bool) -> String {
     let s = format!("{v:.1}");
     let s = s.strip_suffix(".0").map(String::from).unwrap_or(s);
-    if ru { s.replace('.', ",") } else { s }
+    if comma_decimal { s.replace('.', ",") } else { s }
 }
 
 fn windows_version() -> String {
@@ -198,11 +213,12 @@ fn uptime(t: &Strings) -> String {
 
 pub fn screen() -> Screen {
     let lang = proto::language();
-    let ru = lang == "ru";
+    let comma_decimal = matches!(lang, "ru" | "tr");
     let t = match lang {
         "ru" => &RU,
         "zh" => &ZH,
         "ja" => &JA,
+        "tr" => &TR,
         _ => &EN,
     };
     let pair = |label: &str, value: String| Row::Pair { label: label.into(), value };
@@ -217,7 +233,7 @@ pub fn screen() -> Screen {
     if unsafe { GlobalMemoryStatusEx(&mut mem) }.is_ok() {
         let total = mem.ullTotalPhys as f64 / GB;
         let used = (mem.ullTotalPhys - mem.ullAvailPhys) as f64 / GB;
-        rows.push(pair(t.memory, format!("{} {} · {} {}", total.round(), t.gb, t.used, num(used, ru))));
+        rows.push(pair(t.memory, format!("{} {} · {} {}", total.round(), t.gb, t.used, num(used, comma_decimal))));
     }
     let gpu = gpus();
     if !gpu.is_empty() {

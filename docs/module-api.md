@@ -60,7 +60,7 @@ selection = true             # optional: on the hotkey, send the selected text
 search = true                # optional: false keeps it out of search (hotkey and menu only)
 ```
 
-**Localized strings** (`name`, `title`, `hint`) are either a plain string or a table by language: `ru`, `en`, `zh`, `ja`. A missing language falls back to `en`.
+**Localized strings** (`name`, `title`, `hint`) are either a plain string or a table by language: `ru`, `en`, `zh`, `ja`, `tr`. A missing language falls back to `en`.
 
 ### The main interface and its functions
 
@@ -108,7 +108,7 @@ The core runs `exe [args] run` with the module folder as the working directory:
 | Variable | Value |
 | :--- | :--- |
 | `POLYNYA_MODULE` | the module id |
-| `POLYNYA_LANG` | the interface language: `ru`, `en`, `zh`, `ja` |
+| `POLYNYA_LANG` | the interface language: `ru`, `en`, `zh`, `ja`, `tr` |
 | `POLYNYA_API` | the protocol version of the core |
 | `POLYNYA_VERSION` | the version of Polynya |
 

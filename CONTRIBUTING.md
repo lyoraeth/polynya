@@ -86,13 +86,13 @@ In regular development you don't need to rebuild assets (the ready files are alr
 
 ## 6. Localization and text rules (`i18n`)
 
-The interface supports 4 languages: Russian (`ru`), English (`en`), Chinese (`zh`) and Japanese (`ja`). Core strings live in `src/i18n.rs`, module strings in their code and `module.toml` files. When adding strings, follow the project's common rules:
+The interface supports 5 languages: Russian (`ru`), English (`en`), Chinese (`zh`), Japanese (`ja`) and Turkish (`tr`). Core strings live in `src/i18n.rs`, module strings in their code and `module.toml` files. When adding strings, follow the project's common rules:
 
 1. **Case:** standalone titles and setting names start with a capital letter; compound "object + state" statuses are lowercase after the object (e.g. `"Caps Lock on"`, `"#ff0000 copied"`).
 2. **Ellipsis:** ongoing processes and input placeholders use the single `…` character (`"Thinking…"`, `"Enter a city…"`); agent action strings with an object have no ellipsis (`"Editing main.rs"`).
 3. **Tone and terminology:** strictly neutral, without "you" and without the first person. System commands use Windows' own exact wording in each language (*"Завершение работы"* / *"Shut down"* / *"关机"* / *"シャットダウン"*). Confirmation strings (`confirm`) are short questions only.
 
-The documentation follows the same four languages: English is the primary version (`README.md`, `docs/*.md`), translations live in `README.<lang>.md` and `docs/<lang>/`. Legal texts (`LICENSE`, `TRADEMARKS.md`) exist in English only.
+Documentation is primarily in English (`README.md`, `docs/*.md`), with translated READMEs and guides in `README.<lang>.md` and `docs/<lang>/`; the Turkish README currently covers the product overview and installation. Legal texts (`LICENSE`, `TRADEMARKS.md`) exist in English only.
 
 ---
 

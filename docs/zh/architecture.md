@@ -115,7 +115,7 @@ src/
   package.rs     installing and checking the Polynya.Notify sparse package
   settings.rs    built-in settings screens
   config.rs      reading and writing config.ini
-  i18n.rs        interface localization tables (ru, en, zh, ja)
+  i18n.rs        interface localization tables (ru, en, zh, ja, tr)
   install.rs     moving the binary and its modules to %LOCALAPPDATA% (not in a portable copy)
   autostart.rs   managing the autostart registry key
   gfx.rs         D3D11 / D2D1 / DComp setup, effects and shader prewarm

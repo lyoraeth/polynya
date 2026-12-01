@@ -134,7 +134,7 @@ Settings are stored in `%APPDATA%\Polynya\config.ini`, in a portable copy in `da
 | :--- | :--- | :--- | :--- |
 | `taskbar_height` | a number in DIPs (pixels at 100% scale) / empty | *from the system* | Manual override of the taskbar height (normally detected automatically). |
 | `city` | a city name / empty | *by location* | City for the forecast (if empty, the Windows location is used). |
-| `language` | `ru`, `en`, `zh`, `ja` / empty | *Windows language* | Language of the interface and built-in modules. |
+| `language` | `ru`, `en`, `zh`, `ja`, `tr` / empty | *Windows language* | Language of the interface and built-in modules. |
 | `terminal_notify` | seconds (`0` is off) | `10` | Time threshold for notifications about long terminal commands. |
 | `modules_off` | space-separated `id`s | *empty* | Disabled regular modules (e.g. `agents picker`). |
 | `modules_on` | space-separated `id`s | *empty* | Enabled experimental modules (e.g. `notify`). |

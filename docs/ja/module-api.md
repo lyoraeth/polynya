@@ -60,7 +60,7 @@ selection = true             # 省略可：ホットキーで選択中のテキ�
 search = true                # 省略可：false なら検索に出さない（ホットキーとメニューのみ）
 ```
 
-**言語別の文字列**（`name`、`title`、`hint`）は、普通の文字列か、言語ごとのテーブル（`ru`、`en`、`zh`、`ja`）で書きます。該当する言語がなければ `en` が使われます。
+**言語別の文字列**（`name`、`title`、`hint`）は、普通の文字列か、言語ごとのテーブル（`ru`、`en`、`zh`、`ja`、`tr`）で書きます。該当する言語がなければ `en` が使われます。
 
 ### メイン画面とその機能
 
@@ -108,7 +108,7 @@ hotkey.devtools.convert =
 | 変数 | 値 |
 | :--- | :--- |
 | `POLYNYA_MODULE` | モジュールの id |
-| `POLYNYA_LANG` | UI の言語：`ru`、`en`、`zh`、`ja` |
+| `POLYNYA_LANG` | UI の言語：`ru`、`en`、`zh`、`ja`、`tr` |
 | `POLYNYA_API` | コアのプロトコル バージョン |
 | `POLYNYA_VERSION` | Polynya のバージョン |
 

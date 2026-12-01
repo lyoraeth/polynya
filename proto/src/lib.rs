@@ -479,7 +479,7 @@ pub fn log_dir() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(r"Polynya\logs"))
 }
 
-/// Returns the UI language code (`ru`, `en`, `zh`, `ja`).
+/// Returns the UI language code (`ru`, `en`, `zh`, `ja`, `tr`).
 /// Falls back to the Windows default UI language if not specified in config.
 pub fn language() -> &'static str {
     // A module gets the core's language in `POLYNYA_LANG`; config.ini is for the core itself and
@@ -489,12 +489,14 @@ pub fn language() -> &'static str {
         Some("en") => "en",
         Some("zh") => "zh",
         Some("ja") => "ja",
+        Some("tr") => "tr",
         // The low 10 bits of a LANGID are the primary language.
         // SAFETY: `GetUserDefaultUILanguage` has no preconditions.
         _ => match unsafe { GetUserDefaultUILanguage() } & 0x3ff {
             0x19 => "ru",
             0x04 => "zh",
             0x11 => "ja",
+            0x1f => "tr",
             _ => "en",
         },
     }

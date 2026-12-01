@@ -38,12 +38,17 @@ const JA: Strings =
     Strings {
         thinking: "思考中…", waiting: "応答待ち…", done: "完了", edits: "編集中", reads: "読み込み中", searches: "検索中", error: "エラー"
     };
+const TR: Strings =
+    Strings {
+        thinking: "Düşünüyor…", waiting: "Yanıt bekliyor…", done: "Tamamlandı", edits: "Düzenliyor", reads: "Okuyor", searches: "Arıyor", error: "Hata"
+    };
 
 pub fn strings(lang: &str) -> &'static Strings {
     match lang {
         "ru" => &RU,
         "zh" => &ZH,
         "ja" => &JA,
+        "tr" => &TR,
         _ => &EN,
     }
 }
@@ -247,5 +252,11 @@ mod tests {
     fn clip_takes_first_line() {
         assert_eq!(clip("\n  first  \nsecond"), "first");
         assert!(clip(&"а".repeat(300)).ends_with('…'));
+    }
+
+    #[test]
+    fn turkish_status_strings_are_selected() {
+        assert_eq!(strings("tr").thinking, "Düşünüyor…");
+        assert_eq!(strings("tr").done, "Tamamlandı");
     }
 }

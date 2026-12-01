@@ -46,6 +46,8 @@ Polynya is split into an independent core and isolated module processes; a crash
 
 ## 3. Adapting to the taskbar, and the color model
 
+The centered icon group's free area is measured on a background thread. UI Automation geometry is polled every two seconds (previously every second), halving idle geometry reads while keeping alignment updates within two seconds of an icon-group change.
+
 ### How the taskbar look is captured (`look.rs`)
 Capturing the taskbar window through Windows Graphics Capture (WGC) doesn't work: it lacks the DWM blur backdrop. So a `BitBlt` is taken of the screen strip where the taskbar lies. For the duration of the capture (23–46 ms) the island's own window is marked with `WDA_EXCLUDEFROMCAPTURE` so it doesn't photograph itself.
 
@@ -115,7 +117,7 @@ src/
   package.rs     installing and checking the Polynya.Notify sparse package
   settings.rs    built-in settings screens
   config.rs      reading and writing config.ini
-  i18n.rs        interface localization tables (ru, en, zh, ja)
+  i18n.rs        interface localization tables (ru, en, zh, ja, tr)
   install.rs     moving the binary and its modules to %LOCALAPPDATA% (not in a portable copy)
   autostart.rs   managing the autostart registry key
   gfx.rs         D3D11 / D2D1 / DComp setup, effects and shader prewarm

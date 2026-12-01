@@ -27,7 +27,7 @@ use windows::{
 };
 
 /// How often the icon area is rechecked: the centered group spreads as programs open.
-const FREE_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+const FREE_POLL: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Free left part of the taskbar with centered icons, screen pixels: `(left, right)`.
 /// `None`: icons are on the left and the middle is free.
@@ -75,7 +75,7 @@ fn rect(e: &IUIAutomationElement) -> Option<RECT> {
 }
 
 /// Found Start and Widgets buttons. Searching the taskbar tree is expensive, so it is done once;
-/// after that only the button rectangle is read every second.
+/// after that only the button rectangle is read every two seconds.
 #[derive(Default)]
 struct Found {
     start: Option<IUIAutomationElement>,

@@ -1,7 +1,7 @@
 // Copyright (c) Danil Klimov (lyoraeth)
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Interface strings in four languages: Russian, English, Chinese, Japanese.
+//! Interface strings in five languages: Russian, English, Chinese, Japanese and Turkish.
 //!
 //! The tables are static constants: they live in the executable's read-only section and are paged in
 //! on demand, so unused languages take no memory. The language is chosen once at startup, from the
@@ -17,16 +17,18 @@ pub enum Lang {
     En,
     Zh,
     Ja,
+    Tr,
 }
 
 impl Lang {
-    /// Code from the config: `ru`, `en`, `zh`, `ja`.
+    /// Code from the config: `ru`, `en`, `zh`, `ja`, `tr`.
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
             "ru" => Some(Lang::Ru),
             "en" => Some(Lang::En),
             "zh" => Some(Lang::Zh),
             "ja" => Some(Lang::Ja),
+            "tr" => Some(Lang::Tr),
             _ => None,
         }
     }
@@ -39,6 +41,7 @@ impl Lang {
             0x19 => Lang::Ru,
             0x04 => Lang::Zh,
             0x11 => Lang::Ja,
+            0x1f => Lang::Tr,
             _ => Lang::En,
         }
     }
@@ -444,6 +447,127 @@ const EN: Strings = Strings {
     date: |s, dow, day, month| format!("{}, {} {}", s.dow[dow], s.months[month], day),
 };
 
+const TR: Strings = Strings {
+    locale: "tr-tr",
+    api_lang: "tr",
+    nothing_playing: "Çalan bir şey yok",
+    no_player: "Etkin oynatıcı yok",
+    loading_weather: "Hava durumu yükleniyor…",
+    sunrise: "Gün doğumu",
+    sunset: "Gün batımı",
+    feels_like: "Hissedilen",
+    wind: "Rüzgâr",
+    humidity: "Nem",
+    ms: "m/sn",
+    menu_settings: "Ayarlar",
+    menu_autostart: "Oturum açınca başlat",
+    menu_refresh: "Görünümü yenile",
+    menu_exit: "Çıkış",
+    as_windows: "Windows ile aynı",
+    theme_dark: "Koyu",
+    theme_light: "Açık",
+    set_theme: "Tema",
+    set_language: "Dil",
+    set_city: "Şehir",
+    city_auto: "Otomatik",
+    city_locate: "Konumu kullan",
+    city_placeholder: "Şehir girin…",
+    set_modules: "Modüller",
+    of: "/",
+    modules_folder: "Modül klasörü",
+    set_terminal: "Uzun süren komutları bildir",
+    set_launcher_hotkey: "Başlatıcı kısayolu",
+    launcher_hotkey_help: "Alana tıklayın ve bir tuş kombinasyonuna basın.\nEsc iptal eder, Delete kısayolu devre dışı bırakır.",
+    launcher_hotkey_waiting: "Tuş kombinasyonuna basın…",
+    launcher_hotkey_invalid: "Bir tuşla birlikte Ctrl, Alt, Shift veya Win kullanın.",
+    launcher_hotkey_failed: "Kısayol atanamadı; başka bir uygulama kullanıyor olabilir.",
+    off: "Kapalı",
+    open_config: "config.ini dosyasını aç",
+    logs: "Günlükler",
+    log_debug: "Ayrıntılı günlük (debug)",
+    logs_folder: "Günlük klasörünü aç",
+    about: "Hakkında",
+    version: "Sürüm",
+    source: "Kaynak kodu",
+    update_check: "Güncellemeleri denetle",
+    update_checking: "Denetleniyor…",
+    update_current: "En son sürüm yüklü",
+    update_available: "Güncelleme mevcut",
+    update_error: "Denetleme başarısız · Yeniden dene",
+    apply: "Uygula",
+    notify_setup: "Yükle",
+    notify_admin: "Yönetici izni gerekli",
+    notify_banners: "Sistem bildirimlerini gizle",
+    activate_experimental: "Deneysel özelliği etkinleştir",
+    unsaved_title: "Kaydedilmemiş değişiklikler",
+    unsaved_text: "Değişiklikler yeniden başlatıldığında uygulanacak",
+    discard: "Vazgeç",
+    sec_look: "Görünüm",
+    sec_weather: "Hava durumu",
+    sec_behaviour: "Davranış",
+    lock_short_off: "kapalı",
+    lock_on: "açık",
+    lock_off: "kapalı",
+    keyboard: "Klavye",
+    launcher_placeholder: "Ara…",
+    launcher_empty: "Bir uygulama adı girin…",
+    launcher_nothing: "Sonuç bulunamadı",
+    launcher_app: "Uygulama",
+    launcher_calc: "Hesap makinesi",
+    launcher_rate: "Döviz kuru",
+    launcher_windows: "Windows'ta ara",
+    launcher_acts: ["Aç", "Yönetici olarak çalıştır", "Dosya Gezgini'nde göster", "Yolu kopyala", "Son kullanılanlardan kaldır", "Uygulamayı kaldır"],
+    unit_s: "sn",
+    unit_min: "dk",
+    unit_h: "sa",
+    terminal: "Terminal",
+    exit_code: "Çıkış kodu",
+    module_stopped: "durduruldu",
+    module_needs: "{} gerekli",
+    names: Names {
+        island: "Polynya",
+        search: "Ara",
+        results: "Sonuçlar",
+        notifications: "Bildirimler",
+        prev: "Önceki parça",
+        play: "Oynat",
+        pause: "Duraklat",
+        next: "Sonraki parça",
+        seek: "Oynatma konumu",
+        close: "Kapat",
+        back: "Geri",
+        open_app: "Uygulamayı aç",
+        open_image: "Görseli aç",
+        more: "Diğer bildirimler",
+        copy_color: "Rengi kopyala",
+    },
+    dow: ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cts"],
+    months: ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"],
+    weather: WeatherWords([
+        "açık",
+        "çoğunlukla açık",
+        "parçalı bulutlu",
+        "kapalı",
+        "sisli",
+        "çisenti",
+        "donan çisenti",
+        "hafif yağmur",
+        "yağmur",
+        "kuvvetli yağmur",
+        "donan yağmur",
+        "hafif kar",
+        "kar",
+        "yoğun kar",
+        "kar tanecikleri",
+        "sağanak",
+        "kuvvetli sağanak",
+        "kar sağanağı",
+        "gök gürültülü fırtına",
+        "dolu ile gök gürültülü fırtına",
+    ]),
+    date: |s, dow, day, month| format!("{}, {} {}", s.dow[dow], day, s.months[month]),
+};
+
 const ZH: Strings = Strings {
     locale: "zh-cn",
     api_lang: "zh",
@@ -695,6 +819,7 @@ pub(crate) fn table(lang: Lang) -> &'static Strings {
         Lang::En => &EN,
         Lang::Zh => &ZH,
         Lang::Ja => &JA,
+        Lang::Tr => &TR,
     }
 }
 
@@ -724,6 +849,9 @@ mod tests {
         assert_eq!(EN.date(0, 18, 9), "Sun, Oct 18");
         assert_eq!(ZH.date(0, 18, 9), "10月18日 周日");
         assert_eq!(JA.date(0, 18, 9), "10月18日(日)");
+        assert_eq!(TR.date(1, 18, 9), "Pzt, 18 Eki");
+        assert_eq!(TR.locale, "tr-tr");
+        assert_eq!(TR.api_lang, "tr");
     }
 
     #[test]
@@ -733,12 +861,15 @@ mod tests {
         assert_eq!(EN.describe(63), "rain");
         assert_eq!(ZH.describe(95), "雷暴");
         assert_eq!(JA.describe(3), "曇り");
+        assert_eq!(TR.describe(0), "açık");
+        assert_eq!(TR.describe(99), "dolu ile gök gürültülü fırtına");
         assert_eq!(RU.describe(42), "—");
     }
 
     #[test]
     fn lang_codes() {
         assert_eq!(Lang::parse("JA"), Some(Lang::Ja));
+        assert_eq!(Lang::parse("TR"), Some(Lang::Tr));
         assert_eq!(Lang::parse("de"), None);
     }
 }

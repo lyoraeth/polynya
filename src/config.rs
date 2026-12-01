@@ -65,7 +65,7 @@ const DEFAULT_FILE: &str = "\
 taskbar_height =
 # City for the weather. Empty: the Windows location (if apps are allowed to use it).
 city =
-# Interface language: ru | en | zh | ja. Empty: the Windows language.
+# Interface language: ru | en | zh | ja | tr. Empty: the Windows language.
 language =
 # Notify about terminal commands longer than this many seconds; 0 disables it.
 terminal_notify = 10
@@ -194,6 +194,11 @@ mod tests {
         assert_eq!(c.terminal_notify, 0);
         let c = parse("hotkey.devtools.convert = Ctrl+Shift+Q\nhotkey.picker.pick =\n");
         assert_eq!(c.hotkeys, [("devtools.convert".into(), "Ctrl+Shift+Q".into()), ("picker.pick".into(), String::new())]);
+    }
+
+    #[test]
+    fn parses_turkish_language() {
+        assert_eq!(parse("language = tr\n").language, Some(Lang::Tr));
     }
 
     #[test]

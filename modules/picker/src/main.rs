@@ -414,6 +414,7 @@ fn finish(pick: bool) {
             "ru" => ("скопирован", "Пипетка"),
             "zh" => ("已复制", "取色器"),
             "ja" => ("をコピーしました", "カラーピッカー"),
+            "tr" => ("kopyalandı", "Renk seçici"),
             _ => ("copied", "Color picker"),
         };
         // SAFETY: `GetLocalTime` has no preconditions.
