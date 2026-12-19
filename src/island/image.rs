@@ -56,17 +56,25 @@ pub fn draw(f: &Frame, bitmap: &ID2D1Bitmap1, rect: D2D_RECT_F, radius: f32, alp
         Fit::Cover => (dw / size.width).max(dh / size.height),
         Fit::Contain => (dw / size.width).min(dh / size.height),
     };
-    let src = match fit {
+    let (src, dst) = match fit {
         Fit::Cover => {
             let (sw, sh) = (dw / scale, dh / scale);
-            D2D_RECT_F { left: (size.width - sw) / 2.0, top: (size.height - sh) / 2.0, right: (size.width + sw) / 2.0, bottom: (size.height + sh) / 2.0 }
+            let src =
+                D2D_RECT_F { left: (size.width - sw) / 2.0, top: (size.height - sh) / 2.0, right: (size.width + sw) / 2.0, bottom: (size.height + sh) / 2.0 };
+            (src, rect)
         }
-        // Contain always shows the whole image; cropping would go outside the source on extreme ratios.
-        Fit::Contain => D2D_RECT_F { left: 0.0, top: 0.0, right: size.width, bottom: size.height },
+        Fit::Contain => {
+            let (w, h) = (size.width * scale, size.height * scale);
+            let src = D2D_RECT_F { left: 0.0, top: 0.0, right: size.width, bottom: size.height };
+            let dst = D2D_RECT_F {
+                left: rect.left + (dw - w) / 2.0,
+                top: rect.top + (dh - h) / 2.0,
+                right: rect.left + (dw + w) / 2.0,
+                bottom: rect.top + (dh + h) / 2.0,
+            };
+            (src, dst)
+        }
     };
-    let (w, h) = (size.width * scale, size.height * scale);
-    let dst =
-        D2D_RECT_F { left: rect.left + (dw - w) / 2.0, top: rect.top + (dh - h) / 2.0, right: rect.left + (dw + w) / 2.0, bottom: rect.top + (dh + h) / 2.0 };
     // SAFETY: the rounded geometry and layer parameters live until PopLayer; the mask is then released.
     unsafe {
         let rr = f.gfx.d2d.CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT { rect, radiusX: radius, radiusY: radius })?;
