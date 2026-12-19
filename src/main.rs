@@ -488,6 +488,7 @@ fn spawn(instance: HINSTANCE, cfg: &Config) -> Result<()> {
             None,
         )?;
         HWND_ISLAND.store(hwnd.0 as isize, Ordering::Relaxed);
+        LAST_FOREGROUND.store(foreground_pid(), Ordering::Relaxed);
 
         let gfx = gfx::Gfx::new(hwnd, w_px as u32, h_px as u32, dpi)?;
         let light = is_light(cfg.theme);
@@ -790,13 +791,13 @@ fn raise() {
     }
 }
 
-unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
+unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _: u32, foreground: HWND, _: i32, _: i32, _: u32, _: u32) {
     let hwnd = HWND(HWND_ISLAND.load(Ordering::Relaxed) as _);
     if !hwnd.is_invalid() {
         // The fullscreen check touches the window, so do it from the window procedure, not the hook.
         // SAFETY: posting a message has no memory-safety preconditions; a stale window only fails.
         unsafe {
-            let _ = PostMessageW(Some(hwnd), WM_APP_FOREGROUND, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(Some(hwnd), WM_APP_FOREGROUND, WPARAM(window_pid(foreground) as usize), LPARAM(0));
         }
     }
     raise();
@@ -804,24 +805,25 @@ unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _: u32, _: HWND, _: i3
 
 /// Process of the foreground window; our own window does not count.
 fn foreground_pid() -> u32 {
+    // SAFETY: GetForegroundWindow has no preconditions.
+    window_pid(unsafe { GetForegroundWindow() })
+}
+
+fn window_pid(hwnd: HWND) -> u32 {
     let mut pid = 0u32;
     // SAFETY: `pid` is a valid out pointer.
-    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     // SAFETY: `GetCurrentProcessId` has no preconditions.
     if pid == unsafe { GetCurrentProcessId() } { 0 } else { pid }
 }
 
 /// The foreground changed: the terminal the user left gets its commands watched.
-fn track_terminal() {
-    if TERMINAL_MIN.load(Ordering::Relaxed) == 0 {
-        return;
-    }
-    let to = foreground_pid();
+fn track_terminal(to: u32) {
     if to == 0 {
         return;
     }
     let from = LAST_FOREGROUND.swap(to, Ordering::Relaxed);
-    if from != to {
+    if from != to && TERMINAL_MIN.load(Ordering::Relaxed) != 0 {
         terminal::foreground_changed(from, to);
     }
 }
@@ -2131,7 +2133,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 return LRESULT(0);
             }
             WM_APP_FOREGROUND => {
-                track_terminal();
+                track_terminal(wparam.0 as u32);
                 with_app(|a| a.sync_fullscreen());
                 return LRESULT(0);
             }
