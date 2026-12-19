@@ -1093,6 +1093,7 @@ impl App {
                 }
             }
         }
+        let reconcile_modules = modules::take_reconcile_request();
         for (module, mut msg) in modules::drain() {
             if let proto::ModOut::Open { screen, .. } | proto::ModOut::Push { screen } | proto::ModOut::Update { screen } = &mut msg {
                 hotkeys::fill(&module, screen);
@@ -1121,6 +1122,9 @@ impl App {
                 }
                 proto::ModOut::Copy { text } => launcher::copy(&text),
             }
+        }
+        if reconcile_modules {
+            modules::reconcile(&modules::off(&config::load()), vertical());
         }
         self.sync_note_timer();
         self.animate();

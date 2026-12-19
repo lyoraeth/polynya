@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     process::{ChildStdin, Command as Command_, Stdio},
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex, OnceLock, mpsc,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -384,7 +384,8 @@ pub fn scan() -> Vec<Manifest> {
 /// A disabled module's package is removed, and the module is told to undo its system changes.
 pub fn sync(off: &[String]) {
     for m in scan().into_iter().filter(|m| m.hooks) {
-        hooks(&m, !off.contains(&m.id));
+        let enabled = !off.contains(&m.id);
+        hooks(m, enabled);
     }
     for m in scan().into_iter().filter(|m| m.package && off.contains(&m.id)) {
         if crate::package::state(&m.folder) != crate::package::State::Missing {
@@ -415,17 +416,36 @@ pub fn teardown() {
 
 /// Runs a lifecycle command of a module and waits for it; failures go to the log.
 fn wait(m: &Manifest, arg: &str) {
-    match m.command(arg).and_then(|mut c| c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string())) {
-        Ok(s) if s.success() => {}
-        Ok(s) => proto::error!("modules", "{}: {arg} failed ({s})", m.id),
+    match m.command(arg).and_then(|mut c| c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|e| e.to_string())) {
+        Ok(o) if o.status.success() => {}
+        Ok(o) => proto::error!("modules", "{}: {arg} failed ({}): {}", m.id, o.status, String::from_utf8_lossy(&o.stderr).trim()),
         Err(e) => proto::error!("modules", "{}: {arg}: {e}", m.id),
     }
 }
 
-/// Runs `exe register` or `exe unregister` without waiting.
-fn hooks(m: &Manifest, on: bool) {
+/// Keeps registration changes in order when a module is toggled quickly.
+fn hooks(m: Manifest, on: bool) {
+    static QUEUE: OnceLock<Option<mpsc::Sender<(Manifest, &'static str)>>> = OnceLock::new();
     let arg = if on { "register" } else { "unregister" };
-    detached(m, arg);
+    let queue = QUEUE.get_or_init(|| {
+        let (send, receive) = mpsc::channel::<(Manifest, &'static str)>();
+        match std::thread::Builder::new().name("module-hooks".into()).spawn(move || {
+            for (m, arg) in receive {
+                wait(&m, arg);
+            }
+        }) {
+            Ok(_) => Some(send),
+            Err(e) => {
+                proto::error!("modules", "start hook worker: {e}");
+                None
+            }
+        }
+    });
+    if let Some(queue) = queue
+        && let Err(e) = queue.send((m, arg))
+    {
+        proto::error!("modules", "{}: could not queue {arg}", e.0.0.id);
+    }
 }
 
 /// Has the module undo its system changes (`exe restore`): it is not running or has crashed.
@@ -513,7 +533,7 @@ fn launch_packaged(m: Manifest, aumid: String, retry: bool) {
 struct Proc {
     id: String,
     pid: u32,
-    stdin: ChildStdin,
+    stdin: Option<ChildStdin>,
     /// Set when the core stops the process itself, so its exit is not a crash.
     stopping: Arc<AtomicBool>,
     /// The manifest it was started with.
@@ -522,6 +542,11 @@ struct Proc {
 
 /// Running module processes.
 static PROCS: Mutex<Vec<Proc>> = Mutex::new(Vec::new());
+static RECONCILE_NEEDED: AtomicBool = AtomicBool::new(false);
+
+pub fn take_reconcile_request() -> bool {
+    RECONCILE_NEEDED.swap(false, Ordering::AcqRel)
+}
 /// Held while a module is being started: a run from search and a restart after a crash must not
 /// start two processes of one module.
 static SPAWNING: Mutex<()> = Mutex::new(());
@@ -570,8 +595,8 @@ fn running(id: &str) -> bool {
 /// watcher for its exit.
 fn spawn(m: &Manifest) -> Result<u32, String> {
     let _starting = SPAWNING.lock();
-    if let Some(pid) = PROCS.lock().ok().and_then(|p| p.iter().find(|p| p.id == m.id).map(|p| p.pid)) {
-        return Ok(pid);
+    if let Some((pid, stopping)) = PROCS.lock().ok().and_then(|p| p.iter().find(|p| p.id == m.id).map(|p| (p.pid, p.stdin.is_none()))) {
+        return if stopping { Err(format!("module {} is still stopping", m.id)) } else { Ok(pid) };
     }
     let mut child = m.command("run")?.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
@@ -580,7 +605,7 @@ fn spawn(m: &Manifest) -> Result<u32, String> {
     let pid = child.id();
     let stopping = Arc::new(AtomicBool::new(false));
     if let Ok(mut p) = PROCS.lock() {
-        p.push(Proc { id: m.id.clone(), pid, stdin, stopping: stopping.clone(), source: m.source.clone() });
+        p.push(Proc { id: m.id.clone(), pid, stdin: Some(stdin), stopping: stopping.clone(), source: m.source.clone() });
     }
     proto::info!("modules", "{} started (pid {pid})", m.id);
 
@@ -636,18 +661,20 @@ fn spawn(m: &Manifest) -> Result<u32, String> {
         if let Ok(r) = err_reader {
             let _ = r.join();
         }
-        if let Ok(mut p) = PROCS.lock() {
-            p.retain(|p| p.pid != pid);
-        }
         // A dropdown of a gone module would answer nothing.
         if let Ok(mut q) = INBOX.lock() {
             q.push((id.clone(), ModOut::Close));
         }
-        wake();
+        if let Ok(mut p) = PROCS.lock() {
+            p.retain(|p| p.pid != pid);
+        }
         if stopping.load(Ordering::Relaxed) {
             proto::info!("modules", "{id} stopped");
+            RECONCILE_NEEDED.store(true, Ordering::Release);
+            wake();
             return;
         }
+        wake();
         let ran = started.elapsed();
         let code = status.as_ref().ok().and_then(|s| s.code());
         if code == Some(0) {
@@ -665,7 +692,8 @@ fn spawn(m: &Manifest) -> Result<u32, String> {
         wake();
         if resident && ran >= RESTART_AFTER {
             std::thread::sleep(Duration::from_secs(1));
-            if let Some(m) = scan().into_iter().find(|m| m.id == id) {
+            let off = off(&crate::config::load());
+            if let Some(m) = scan().into_iter().find(|m| m.id == id && !off.contains(&m.id) && !(m.taskbar && crate::vertical())) {
                 proto::info!("modules", "{id}: restarting after a crash");
                 if let Err(e) = spawn(&m) {
                     proto::error!("modules", "{id}: restart: {e}");
@@ -679,10 +707,15 @@ fn spawn(m: &Manifest) -> Result<u32, String> {
 /// Stops a module process: closes its stdin (the signal to exit) and kills it if it is still alive
 /// after [`STOP_GRACE`].
 fn stop(id: &str) {
-    let Some(p) = PROCS.lock().ok().and_then(|mut procs| procs.iter().position(|p| p.id == id).map(|i| procs.remove(i))) else { return };
-    p.stopping.store(true, Ordering::Relaxed);
-    let pid = p.pid;
-    drop(p.stdin);
+    let Some(pid) = PROCS.lock().ok().and_then(|mut procs| {
+        let p = procs.iter_mut().find(|p| p.id == id)?;
+        let stdin = p.stdin.take()?;
+        p.stopping.store(true, Ordering::Relaxed);
+        drop(stdin);
+        Some(p.pid)
+    }) else {
+        return;
+    };
     let _ = std::thread::Builder::new().name(format!("module-{id}-stop")).spawn(move || {
         use windows::Win32::{
             Foundation::{CloseHandle, WAIT_TIMEOUT},
@@ -708,7 +741,9 @@ pub fn reconcile(off: &[String], vertical: bool) {
     let wanted = |m: &Manifest| !off.contains(&m.id) && !(vertical && m.taskbar) && !m.package && m.missing().is_none();
     let stale: Vec<String> = PROCS
         .lock()
-        .map(|procs| procs.iter().filter(|p| !all.iter().any(|m| m.id == p.id && m.source == p.source && wanted(m))).map(|p| p.id.clone()).collect())
+        .map(|procs| {
+            procs.iter().filter(|p| p.stdin.is_some() && !all.iter().any(|m| m.id == p.id && m.source == p.source && wanted(m))).map(|p| p.id.clone()).collect()
+        })
         .unwrap_or_default();
     for id in stale {
         proto::info!("modules", "{id}: stopping (disabled, removed or changed)");
@@ -722,7 +757,7 @@ pub fn reconcile(off: &[String], vertical: bool) {
     }
 }
 
-/// Restarts every module process: for a module author after changing code.
+/// Restarts module processes and refreshes enabled hooks after changes.
 pub fn reload(off: &[String], vertical: bool) {
     let ids: Vec<String> = PROCS.lock().map(|p| p.iter().map(|p| p.id.clone()).collect()).unwrap_or_default();
     for id in ids {
@@ -731,6 +766,9 @@ pub fn reload(off: &[String], vertical: bool) {
     if let Ok(mut r) = REPORTED.lock() {
         *r = None;
     }
+    for m in scan().into_iter().filter(|m| m.hooks && !off.contains(&m.id)) {
+        hooks(m, true);
+    }
     reconcile(off, vertical);
 }
 
@@ -738,7 +776,7 @@ pub fn reload(off: &[String], vertical: bool) {
 /// stops its process.
 pub fn toggled(id: &str, off: &[String], vertical: bool) {
     if let Some(m) = scan().into_iter().find(|m| m.id == id && m.hooks) {
-        hooks(&m, !off.contains(&m.id));
+        hooks(m, !off.iter().any(|module| module == id));
     }
     reconcile(off, vertical);
 }
@@ -748,9 +786,10 @@ pub fn toggled(id: &str, off: &[String], vertical: bool) {
 /// window to the foreground.
 pub fn invoke(id: &str, command: &str, source: proto::Source, query: &str, selection: String) -> Result<(), String> {
     let m = scan().into_iter().find(|m| m.id == id).ok_or_else(|| format!("module {id} not found"))?;
-    if !running(id)
-        && let Err(e) = spawn(&m)
-    {
+    if off(&crate::config::load()).iter().any(|module| module == id) {
+        return Err(format!("module {id} is disabled"));
+    }
+    if let Err(e) = spawn(&m) {
         // Seen at once: the user pressed something and nothing happened otherwise.
         crate::ipc::inject(failure(&m.id, &m.name, &e));
         return Err(e);
@@ -774,8 +813,8 @@ pub fn drain() -> Vec<(String, ModOut)> {
 pub fn send(id: &str, msg: &ModIn) {
     let Ok(line) = serde_json::to_string(msg) else { return };
     if let Ok(mut procs) = PROCS.lock()
-        && let Some(p) = procs.iter_mut().find(|p| p.id == id)
-        && let Err(e) = writeln!(p.stdin, "{line}").and_then(|()| p.stdin.flush())
+        && let Some(stdin) = procs.iter_mut().find(|p| p.id == id).and_then(|p| p.stdin.as_mut())
+        && let Err(e) = writeln!(stdin, "{line}").and_then(|()| stdin.flush())
     {
         proto::error!("modules", "{id}: send: {e}");
     }

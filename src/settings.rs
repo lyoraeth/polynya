@@ -5,8 +5,8 @@
 //! (`proto::Screen`), and selections come here instead of a module process.
 //!
 //! Basics live here; advanced options (font, taskbar height) are only in `config.ini`, with a button
-//! to it at the bottom. Whatever applies on the fly is applied by the caller via [`Change`]; language
-//! and modules need a restart, and then "Restart" appears as the first item.
+//! to it at the bottom. Live changes are applied by the caller via [`Change`]. Language and
+//! packaged notification settings take effect after restart.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -148,7 +148,7 @@ fn remember(c: &config::Config) {
 /// right back off means nothing to apply.
 fn settle() {
     let Ok(mut o) = ORIGINAL.lock() else { return };
-    let same = o.as_ref().is_some_and(|orig| *orig == on_restart(&config::load()));
+    let same = o.as_ref().is_none_or(|orig| *orig == on_restart(&config::load()));
     if same {
         *o = None;
     }
@@ -469,12 +469,15 @@ pub fn select(id: &str, text: Option<String>) -> (Act, Option<Change>) {
             (Act::Replace { screen: modules_screen(), root: Some(main()) }, None)
         }
         m if m.starts_with("mod.") => {
-            remember(&c);
             let id = &m[4..];
             let packaged = modules::scan().iter().any(|m| m.id == id && m.package);
+            if packaged {
+                remember(&c);
+            }
             modules::set_enabled(id, modules::off(&c).iter().any(|o| o == id));
-            settle();
-            // A packaged module switches after a restart, the rest right away.
+            if packaged {
+                settle();
+            }
             let change = (!packaged).then(|| Change::Module(id.to_string()));
             (Act::Replace { screen: modules_screen(), root: Some(main()) }, change)
         }
