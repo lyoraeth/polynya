@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use windows::{
     Win32::{
-        Foundation::RECT,
+        Foundation::{HWND, RECT},
         System::{
             Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
             Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
@@ -19,8 +19,8 @@ use windows::{
         },
         UI::Shell::{ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABM_GETTASKBARPOS, APPBARDATA, SHAppBarMessage},
         UI::{
-            Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Descendants, UIA_AutomationIdPropertyId},
-            WindowsAndMessaging::FindWindowW,
+            Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_ClassNamePropertyId},
+            WindowsAndMessaging::{FindWindowExW, FindWindowW, GetWindowRect},
         },
     },
     core::{PCWSTR, w},
@@ -29,11 +29,16 @@ use windows::{
 /// How often the icon area is rechecked: the centered group spreads as programs open.
 const FREE_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Free left part of the taskbar with centered icons, screen pixels: `(left, right)`.
-/// `None`: icons are on the left and the middle is free.
-static FREE: Mutex<Option<(i32, i32)>> = Mutex::new(None);
+#[derive(Clone, Copy, PartialEq)]
+pub struct Space {
+    pub left: i32,
+    pub right: i32,
+    pub centered: bool,
+}
 
-pub fn free() -> Option<(i32, i32)> {
+static FREE: Mutex<Option<Space>> = Mutex::new(None);
+
+pub fn free() -> Option<Space> {
     FREE.lock().ok().and_then(|f| *f)
 }
 
@@ -80,14 +85,12 @@ fn rect(e: &IUIAutomationElement) -> Option<RECT> {
 struct Found {
     start: Option<IUIAutomationElement>,
     widgets: Option<IUIAutomationElement>,
+    search_button: Option<IUIAutomationElement>,
+    search_box: Option<IUIAutomationElement>,
 }
 
-/// The free left part right now: from Widgets (if on the left) to the Start button, which is the
-/// first in the icon group when centered.
-fn measure(uia: &IUIAutomation, found: &mut Found) -> Option<(i32, i32)> {
-    if !centered() {
-        return None;
-    }
+/// The space before the centered app group or between left-aligned apps and the tray.
+fn measure(uia: &IUIAutomation, found: &mut Found) -> Option<Space> {
     // SAFETY: runs on the COM-initialized taskbar thread; `bar` outlives the call.
     unsafe {
         let tray = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok()?;
@@ -96,12 +99,36 @@ fn measure(uia: &IUIAutomation, found: &mut Found) -> Option<(i32, i32)> {
             let root = uia.ElementFromHandle(tray).ok()?;
             found.start = find(uia, &root, "StartButton");
             found.widgets = find(uia, &root, "WidgetsButton");
+            found.search_button = find(uia, &root, "SearchButton");
+            found.search_box = find(uia, &root, "SearchBox");
         }
         let start = rect(found.start.as_ref()?)?;
         let mut bar = RECT::default();
-        let _ = windows::Win32::UI::WindowsAndMessaging::GetWindowRect(tray, &mut bar);
-        let left = found.widgets.as_ref().and_then(rect).filter(|w| w.right <= start.left).map_or(bar.left, |w| w.right);
-        Some((left, start.left))
+        GetWindowRect(tray, &mut bar).ok()?;
+        let widgets = found.widgets.as_ref().and_then(rect);
+        let search = [&found.search_button, &found.search_box].into_iter().filter_map(|e| e.as_ref().and_then(rect));
+        if centered() {
+            let right = search.map(|r| r.left).fold(start.left, i32::min);
+            let left = widgets.filter(|w| w.left < right).map_or(bar.left, |w| w.right);
+            return Some(Space { left, right, centered: true });
+        }
+        let root = uia.ElementFromHandle(tray).ok()?;
+        let class = VARIANT::from("Taskbar.TaskListButtonAutomationPeer");
+        let condition = uia.CreatePropertyCondition(UIA_ClassNamePropertyId, &class).ok()?;
+        let buttons = root.FindAll(TreeScope_Descendants, &condition).ok()?;
+        let mut left = search.map(|r| r.right).fold(start.right, i32::max);
+        for i in 0..buttons.Length().ok()? {
+            if let Some(r) = buttons.GetElement(i).ok().as_ref().and_then(rect) {
+                left = left.max(r.right);
+            }
+        }
+        let mut tray_rect = RECT::default();
+        let right = FindWindowExW(Some(tray), Some(HWND::default()), w!("TrayNotifyWnd"), PCWSTR::null())
+            .ok()
+            .filter(|&hwnd| GetWindowRect(hwnd, &mut tray_rect).is_ok())
+            .map_or(bar.right, |_| tray_rect.left);
+        let right = widgets.filter(|w| w.left >= left).map_or(right, |w| right.min(w.left));
+        Some(Space { left, right, centered: false })
     }
 }
 

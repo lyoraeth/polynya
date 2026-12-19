@@ -314,7 +314,7 @@ const BLOCK_INNER: f32 = 10.0;
 const DIVIDER_W: f32 = 1.0;
 const DIVIDER_H: f32 = 12.0;
 const DIVIDER_ALPHA: f32 = 0.35;
-const ZONE_EDGE: f32 = 8.0;
+const ZONE_EDGE: f32 = 16.0;
 const ANCHOR: Part = Part::Time;
 const SEARCH_ICON: f32 = 15.0;
 const HOVER_DELAY: f32 = 0.09;
@@ -351,6 +351,7 @@ pub struct Island {
     px: f32,
     vignette: Option<((i32, i32, i32), windows::Win32::Graphics::Direct2D::ID2D1BitmapBrush)>,
     free: Option<(f32, f32)>,
+    zone_bounds: Option<(f32, f32)>,
     width: f32,
     cx: Spring,
     w: Spring,
@@ -494,6 +495,7 @@ impl Island {
             px: 1.0,
             vignette: None,
             free: None,
+            zone_bounds: None,
             menu: MenuPanel::default(),
             zone: Zone::default(),
             dw: dw.clone(),
@@ -542,8 +544,9 @@ impl Island {
         self.mica = mica;
     }
 
-    pub fn set_free(&mut self, free: Option<(f32, f32)>) {
-        self.free = free;
+    pub fn set_free(&mut self, bounds: Option<(f32, f32)>, centered: bool) {
+        self.free = if centered { bounds } else { None };
+        self.zone_bounds = bounds;
     }
 
     fn bar(&self) -> (f32, f32) {
@@ -1460,8 +1463,14 @@ impl Island {
 
         // ── Right Zone ──
         // A block without a plate. There is no room past the window edge: extra chips fold into "+N".
-        let zone_r = self.free.map_or(self.width / 2.0 + ISLAND_W / 2.0, |(_, fr)| fr) - ZONE_EDGE;
         let zone_l = if self.free.is_some() { self.blocks[0].2 + BLOCK_GAP } else { sl + size + BLOCK_GAP + BLOCK_PAD };
+        let fallback_right = self.width / 2.0 + ISLAND_W / 2.0;
+        let zone_r = match self.zone_bounds {
+            Some((left, _)) if zone_l < left => zone_l,
+            Some((_, right)) if self.free.is_some() => right,
+            Some((_, right)) => right.min(fallback_right),
+            None => fallback_right,
+        } - ZONE_EDGE;
         self.zone.draw(&mut f, zone_l, zone_r, t, b, self.hover_at)?;
 
         // ── Panel Content ──

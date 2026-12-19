@@ -10,18 +10,23 @@
 //! does not wait: the new one takes first place immediately, pushing the old one to the stack.
 //! Notifications with a TTL expire automatically, but the timer pauses while the cursor
 //! is over them or they are expanded, resetting to the full duration afterward. Chips that
-//! do not fit up to the window edge fold into "+N"; a hidden chip's timer is paused, so it
-//! appears for its full duration once there is room.
+//! do not fit up to the window edge fold into "+N". The three newest hidden chips are kept;
+//! their timers pause while they are hidden.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
-use windows::{Win32::Graphics::Direct2D::D2D1_ELLIPSE, core::Result};
-use windows_numerics::Vector2;
+use windows::{
+    Win32::Graphics::Direct2D::{
+        Common::D2D_RECT_F, D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ELLIPSE, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, ID2D1LinearGradientBrush,
+    },
+    core::{Interface, Result},
+};
+use windows_numerics::{Matrix3x2, Vector2};
 
 use super::{
     Part,
-    kit::{Font, Frame, Rect, Style, Text, draw_text, ease_in_out, ease_out_cubic, inside, set_opacity, tween},
+    kit::{Font, Frame, Rect, Style, Text, draw_text, ease_in_out, ease_out_cubic, inside, linear_fade, set_opacity, tween},
     segments::HOVER_MARQUEE_DELAY,
 };
 use crate::icons::Icon;
@@ -49,6 +54,8 @@ const STACK_D: f32 = 18.0;
 const STACK_ICON: f32 = 11.0;
 const STACK_STEP: f32 = 14.0;
 const STACK_GAP: f32 = 6.0;
+const STACK_FADE: f32 = 16.0;
+const MIN_TITLE_W: f32 = 12.0;
 
 #[derive(Debug, Clone)]
 pub struct Note {
@@ -115,6 +122,7 @@ pub struct Zone {
     queue: VecDeque<u32>,
     front: Option<(u32, Instant)>,
     popups: Vec<Part>,
+    overflow_fade: Option<ID2D1LinearGradientBrush>,
 }
 
 #[derive(Default)]
@@ -129,21 +137,37 @@ pub fn one_line(s: &str) -> String {
 }
 
 /// Calculates how many chips fit in `room`. Space for the hover growth of one chip is always
-/// reserved, otherwise hovering would push neighbors past the edge. If not all fit, the "+N"
-/// indicator of width `more_w` needs room at the end.
-fn fit(sizes: &[(f32, f32)], room: f32, more_w: f32) -> usize {
+/// reserved, otherwise hovering would push neighbors past the edge. The width callback includes any
+/// notifications hidden by grouping and returns zero when no stack indicator is needed.
+fn fit(sizes: &[(f32, f32)], room: f32, mut more_width: impl FnMut(usize) -> f32) -> usize {
     let mut used = 0.0;
     let mut growth = 0.0f32;
+    let mut fits = 0;
     for (i, &(rest, grow)) in sizes.iter().enumerate() {
-        let g = growth.max(grow);
-        let tail = if i + 1 < sizes.len() { CHIP_GAP + more_w } else { 0.0 };
-        if used + rest + g + tail > room {
-            return i;
+        growth = growth.max(grow);
+        used += rest;
+        if used + growth > room {
+            break;
         }
-        used += rest + CHIP_GAP;
-        growth = g;
+        let stack = more_width(sizes.len() - i - 1);
+        if stack == 0.0 || used + growth + CHIP_GAP + stack <= room {
+            fits = i + 1;
+        }
+        used += CHIP_GAP;
     }
-    sizes.len()
+    fits
+}
+
+fn stack_width(icons: usize) -> f32 {
+    if icons == 0 { 0.0 } else { STACK_D + STACK_STEP * (icons - 1) as f32 + STACK_GAP }
+}
+
+fn single_chip_width(room: f32, rest: f32, has_stack: bool) -> Option<f32> {
+    if room >= rest {
+        return Some(rest);
+    }
+    let available = room - if has_stack { CHIP_GAP + STACK_D } else { 0.0 };
+    if available >= TEXT_X + MIN_TITLE_W + STACK_FADE { Some(available) } else { None }
 }
 
 impl Zone {
@@ -379,89 +403,239 @@ impl Zone {
             layouts.push((rest, rest.max(MAX_W), Some(title), f.txt(&one_line(&n.body), Font::Text, Style::Plain)?));
         }
 
-        let probe = f.txt("+9", Font::Text, Style::Plain)?;
         let live: Vec<usize> = (0..self.chips.len()).filter(|&i| !self.chips[i].leaving && !self.chips[i].waiting).collect();
-        let sizes: Vec<(f32, f32)> = live.iter().map(|&i| (layouts[i].0, layouts[i].1 - layouts[i].0)).collect();
-        let fits = fit(&sizes, limit_r - x0, PAD * 2.0 + probe.w);
-        for (k, &i) in live.iter().enumerate() {
+        let mut seen = HashSet::new();
+        let (candidates, duplicates): (Vec<usize>, Vec<usize>) =
+            live.iter().copied().partition(|&i| self.chips[i].note.source.as_deref().is_none_or(|source| seen.insert(source)));
+        let sizes: Vec<(f32, f32)> = candidates.iter().map(|&i| (layouts[i].0, layouts[i].1 - layouts[i].0)).collect();
+        let mut tail_icons = Vec::with_capacity(candidates.len() + 1);
+        let mut sources = Vec::with_capacity(STACK);
+        let mut icons = 0;
+        let mut add_icon = |i: usize| {
+            if icons == STACK {
+                return icons;
+            }
+            match &self.chips[i].note.source {
+                Some(source) if !sources.contains(&source) => {
+                    sources.push(source);
+                    icons += 1;
+                }
+                None => icons += 1,
+                Some(_) => {}
+            }
+            icons
+        };
+        let grouped_icons = duplicates.iter().copied().map(&mut add_icon).last().unwrap_or(0);
+        tail_icons.push(grouped_icons);
+        for &i in candidates.iter().rev() {
+            tail_icons.push(add_icon(i));
+        }
+        let count = f.txt(&live.len().min(STACK).to_string(), Font::Small, Style::Tabular { case: false })?;
+        let room = limit_r - x0;
+        let mut fits = fit(&sizes, room, |hidden| {
+            let icons = tail_icons[hidden];
+            if icons == 0 { 0.0 } else { PAD * 2.0 + stack_width(icons) + count.w }
+        });
+        let constrained = fits == 0;
+        let single = if constrained {
+            sizes.first().and_then(|&(rest, _)| single_chip_width(room, rest, live.len() > 1).map(|width| (width, width < rest)))
+        } else {
+            None
+        };
+        if single.is_some() {
+            fits = 1;
+        }
+        for (i, hide) in candidates.into_iter().enumerate().map(|(k, i)| (i, k >= fits)).chain(duplicates.into_iter().map(|i| (i, true))) {
             let c = &mut self.chips[i];
-            let hide = k >= fits;
             if hide && !c.hidden {
                 c.shown = 0.0;
                 c.hov = 0.0;
             }
             c.hidden = hide;
         }
+        for c in self.chips.iter_mut().filter(|c| c.hidden && !c.leaving && !c.waiting).skip(STACK) {
+            c.leaving = true;
+            c.deadline = None;
+        }
 
-        let mut x = x0;
-        for (c, (rest, hover_w, title, detail)) in self.chips.iter_mut().zip(layouts) {
-            if c.hidden || c.waiting {
+        if limit_r <= x0 {
+            return Ok(());
+        }
+
+        let mut icons: Vec<usize> = Vec::with_capacity(STACK);
+        for (i, c) in self.chips.iter().enumerate().filter(|(_, c)| c.hidden && !c.leaving && !c.waiting) {
+            let note = &c.note;
+            if note.source.is_none() || !icons.iter().any(|&other| self.chips[other].note.source == note.source) {
+                icons.push(i);
+                if icons.len() == STACK {
+                    break;
+                }
+            }
+        }
+        let more = &self.more;
+        let count = if live.len() > fits { (live.len() - fits).min(STACK) } else { more.count };
+        let label = (more.shown > 0.0).then(|| f.txt(&count.to_string(), Font::Small, Style::Tabular { case: false })).transpose()?;
+        let chip_right = single.map_or(limit_r, |(width, _)| x0 + width);
+        let mut end = x0;
+        let mut cursor = x0;
+        for (c, (rest, hover_w, ..)) in self.chips.iter().zip(&layouts) {
+            if c.hidden || c.waiting || (constrained && c.leaving) {
                 continue;
             }
             let (a, dx) = c.presence();
-            let w = rest + (hover_w - rest) * ease_in_out(c.hov);
-            let l = x + dx;
-            let rect = (l, top, l + w, bottom);
-            x += (w + CHIP_GAP) * a;
-            if a <= 0.0 {
-                continue;
+            let w = single.map_or_else(|| rest + (hover_w - rest) * ease_in_out(c.hov), |(width, _)| width);
+            if a > 0.0 {
+                end = end.max(cursor + dx + w);
             }
-            if !c.leaving {
-                self.rects.push((c.part(), rect));
-            }
-            let (def, hov) = (a * (1.0 - c.hov), a * c.hov);
-            super::logo::note_icon(f, &c.note, l + PAD + ICON / 2.0, cy, ICON, a)?;
-            if def > 0.0 {
-                let t = title.as_ref().unwrap();
-                set_opacity(&fg, def);
-                draw_text(f.dc, t, l + TEXT_X, cy - t.h / 2.0, &fg);
-            }
-            let text_l = l + TEXT_X;
-            let room = l + w - PAD - text_l;
-            c.marquee = detail.w > room;
-            if hov > 0.0 {
-                set_opacity(&fg, hov);
-                f.layered_marquee(&format!("chip:{}", c.note.key), &c.note.body, &detail, text_l, l + w - PAD, cy, &fg, hov, hover_since, HOVER_MARQUEE_DELAY)?;
-            }
+            cursor += (w + CHIP_GAP) * a;
         }
-
-        // "+N" stack rendering.
-        let m = &mut self.more;
-        if m.shown > 0.0 {
-            let hidden: Vec<&Note> = self.chips.iter().filter(|c| c.hidden && !c.leaving && !c.waiting).map(|c| &c.note).collect();
-            let label = f.txt(&m.count.to_string(), Font::Small, Style::Tabular { case: false })?;
-            let icons = hidden.len().min(STACK);
-            let stack_w = if icons > 0 { STACK_D + STACK_STEP * (icons - 1) as f32 + STACK_GAP } else { 0.0 };
-            let rest = PAD * 2.0 + stack_w + label.w;
-            let w = rest;
-            let a = ease_out_cubic(m.shown);
-            let l = x + -ENTER_SHIFT * (1.0 - a);
-            self.rects.push((Part::More, (l, top, l + w, bottom)));
-            let def = a;
-            if def > 0.0 {
-                let plate = br.plate.clone();
-                for (i, n) in hidden.iter().take(icons).enumerate().rev() {
-                    let ix = l + PAD + STACK_D / 2.0 + STACK_STEP * i as f32;
-                    let depth = def * (1.0 - 0.25 * i as f32);
-                    let disc = |r: f32| D2D1_ELLIPSE { point: Vector2 { X: ix, Y: cy }, radiusX: r, radiusY: r };
-                    // SAFETY: Direct2D calls on live COM objects; every argument is a value or a
-                    // borrow that outlives the call.
-                    unsafe {
-                        set_opacity(&plate, def);
-                        f.dc.FillEllipse(&disc(STACK_D / 2.0), &plate);
-                    }
-                    super::logo::note_icon(f, n, ix, cy, STACK_ICON, depth)?;
+        let mut show_count = true;
+        if let Some(label) = &label {
+            let l = (cursor - ENTER_SHIFT * (1.0 - ease_out_cubic(more.shown))).max(x0);
+            let available = limit_r - l - PAD * 2.0;
+            while icons.len() > 1 && stack_width(icons.len()) + label.w > available {
+                icons.pop();
+            }
+            show_count = stack_width(icons.len()) + label.w <= available;
+            if !show_count {
+                while icons.len() > 1 && stack_width(icons.len()) - STACK_GAP > available {
+                    icons.pop();
                 }
-                set_opacity(&plate, 1.0);
-                let dim = br.dim.clone();
-                set_opacity(&dim, def);
-                draw_text(f.dc, &label, l + PAD + stack_w, cy - label.h / 2.0, &dim);
-                set_opacity(&dim, 1.0);
+            }
+            let width = if show_count { stack_width(icons.len()) + label.w } else { (stack_width(icons.len()) - STACK_GAP).max(0.0) };
+            end = end.max(l + PAD * 2.0 + width);
+        }
+        if end <= x0 {
+            return Ok(());
+        }
+        let clip = D2D_RECT_F { left: x0, top, right: limit_r, bottom };
+        let partial = single.is_some_and(|(_, fade)| fade);
+        let fade_right = if partial { chip_right } else { limit_r };
+        let fade = if partial || (!constrained && end > limit_r) {
+            if self.overflow_fade.is_none() {
+                self.overflow_fade = Some(linear_fade(f.dc, 0.0, 1.0)?);
+            }
+            let brush = self.overflow_fade.as_ref().unwrap();
+            // SAFETY: the brush is local to this zone and the clip is nonempty.
+            unsafe {
+                brush.SetStartPoint(Vector2 { X: (fade_right - STACK_FADE).max(x0), Y: 0.0 });
+                brush.SetEndPoint(Vector2 { X: fade_right, Y: 0.0 });
+            }
+            Some(brush.cast()?)
+        } else {
+            None
+        };
+        let params = fade.map(|brush| D2D1_LAYER_PARAMETERS1 {
+            contentBounds: D2D_RECT_F { right: fade_right, ..clip },
+            geometricMask: std::mem::ManuallyDrop::new(None),
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_ALIASED,
+            maskTransform: Matrix3x2::identity(),
+            opacity: 1.0,
+            opacityBrush: std::mem::ManuallyDrop::new(Some(brush)),
+            layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+        });
+        // SAFETY: the clip and optional opacity layer are popped after drawing, including on error.
+        unsafe {
+            f.dc.PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_ALIASED);
+            if let Some(params) = &params {
+                f.dc.PushLayer(params, None);
             }
         }
-        set_opacity(&fg, 1.0);
-        set_opacity(&black, 1.0);
-        Ok(())
+        let clipped_rect = |l: f32, r: f32| {
+            let (l, r) = (l.max(x0), r.min(limit_r));
+            (r > l).then_some((l, top, r, bottom))
+        };
+        let mut layer_active = params.is_some();
+        let result = (|| {
+            let mut x = x0;
+            for (c, (rest, hover_w, title, detail)) in self.chips.iter_mut().zip(layouts) {
+                if c.hidden || c.waiting || (constrained && c.leaving) {
+                    continue;
+                }
+                let (a, dx) = c.presence();
+                let w = single.map_or_else(|| rest + (hover_w - rest) * ease_in_out(c.hov), |(width, _)| width);
+                let l = x + dx;
+                x += (w + CHIP_GAP) * a;
+                if a <= 0.0 {
+                    continue;
+                }
+                if !c.leaving
+                    && let Some(rect) = clipped_rect(l, (l + w).min(chip_right))
+                {
+                    self.rects.push((c.part(), rect));
+                }
+                let hov = if partial { 0.0 } else { a * c.hov };
+                let def = a - hov;
+                super::logo::note_icon(f, &c.note, l + PAD + ICON / 2.0, cy, ICON, a)?;
+                if def > 0.0 {
+                    let t = title.as_ref().unwrap();
+                    set_opacity(&fg, def);
+                    draw_text(f.dc, t, l + TEXT_X, cy - t.h / 2.0, &fg);
+                }
+                let text_l = l + TEXT_X;
+                let text_r = (l + w - PAD).min(chip_right);
+                let room = text_r - text_l;
+                c.marquee = !partial && detail.w > room;
+                if hov > 0.0 && room > 0.0 {
+                    set_opacity(&fg, hov);
+                    f.layered_marquee(&format!("chip:{}", c.note.key), &c.note.body, &detail, text_l, text_r, cy, &fg, hov, hover_since, HOVER_MARQUEE_DELAY)?;
+                }
+            }
+
+            if partial && layer_active {
+                // SAFETY: only the chip fades; the following stack is drawn outside its opacity layer.
+                unsafe { f.dc.PopLayer() };
+                layer_active = false;
+            }
+
+            // "+N" stack rendering.
+            if let Some(label) = &label {
+                let stack_w = stack_width(icons.len());
+                let w = PAD * 2.0 + if show_count { stack_w + label.w } else { (stack_w - STACK_GAP).max(0.0) };
+                let a = ease_out_cubic(more.shown);
+                let l = (x - ENTER_SHIFT * (1.0 - a)).max(x0);
+                if let Some(rect) = clipped_rect(l, l + w) {
+                    self.rects.push((Part::More, rect));
+                }
+                let def = a;
+                if def > 0.0 {
+                    let plate = br.plate.clone();
+                    for (i, &index) in icons.iter().enumerate().rev() {
+                        let ix = l + PAD + STACK_D / 2.0 + STACK_STEP * i as f32;
+                        let depth = def * (1.0 - 0.25 * i as f32);
+                        let disc = |r: f32| D2D1_ELLIPSE { point: Vector2 { X: ix, Y: cy }, radiusX: r, radiusY: r };
+                        // SAFETY: Direct2D calls on live COM objects; every argument is a value or a
+                        // borrow that outlives the call.
+                        unsafe {
+                            set_opacity(&plate, def);
+                            f.dc.FillEllipse(&disc(STACK_D / 2.0), &plate);
+                        }
+                        super::logo::note_icon(f, &self.chips[index].note, ix, cy, STACK_ICON, depth)?;
+                    }
+                    set_opacity(&plate, 1.0);
+                    if show_count {
+                        let dim = br.dim.clone();
+                        set_opacity(&dim, def);
+                        draw_text(f.dc, label, l + PAD + stack_w, cy - label.h / 2.0, &dim);
+                        set_opacity(&dim, 1.0);
+                    }
+                }
+            }
+            set_opacity(&fg, 1.0);
+            set_opacity(&black, 1.0);
+            Ok(())
+        })();
+        // SAFETY: these are the clip and layer pushed immediately before drawing.
+        unsafe {
+            if layer_active {
+                f.dc.PopLayer();
+            }
+            f.dc.PopAxisAlignedClip();
+        }
+        if let Some(params) = params {
+            drop(std::mem::ManuallyDrop::into_inner(params.opacityBrush));
+        }
+        result
     }
 }
 
@@ -640,9 +814,22 @@ Format"
 
     #[test]
     fn fit_reserves_hover_and_more() {
-        assert_eq!(fit(&[(100.0, 100.0), (60.0, 140.0)], 400.0, 30.0), 2);
-        assert_eq!(fit(&[(100.0, 100.0), (100.0, 100.0), (100.0, 100.0)], 330.0, 30.0), 1);
-        assert_eq!(fit(&[(100.0, 100.0)], 50.0, 30.0), 0);
+        let stack = |hidden| if hidden == 0 { 0.0 } else { 30.0 };
+        assert_eq!(fit(&[(100.0, 100.0), (60.0, 140.0)], 400.0, stack), 2);
+        assert_eq!(fit(&[(100.0, 100.0), (100.0, 100.0), (100.0, 100.0)], 330.0, stack), 1);
+        assert_eq!(fit(&[(100.0, 100.0)], 50.0, stack), 0);
+        assert_eq!(fit(&[(40.0, 0.0), (20.0, 0.0)], 66.0, |hidden| if hidden == 0 { 0.0 } else { 50.0 }), 2);
+        assert_eq!(fit(&[(40.0, 0.0)], 66.0, |_| 30.0), 0);
+    }
+
+    #[test]
+    fn narrow_notification_preserves_a_readable_title_or_uses_the_stack() {
+        assert_eq!(single_chip_width(130.0, 100.0, true), Some(100.0));
+        assert_eq!(single_chip_width(100.0, 100.0, true), Some(100.0));
+        assert_eq!(single_chip_width(85.0, 100.0, true), Some(61.0));
+        assert_eq!(single_chip_width(70.0, 100.0, true), None);
+        assert_eq!(single_chip_width(55.0, 100.0, false), Some(55.0));
+        assert_eq!(single_chip_width(40.0, 100.0, false), None);
     }
 
     #[test]

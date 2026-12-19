@@ -992,8 +992,9 @@ impl App {
         self.main_dirty = false;
         let drawn = if main {
             self.fit_window();
-            let free = taskbar::free().map(|(l, r)| ((l - self.left_px) as f32 / self.scale, (r - self.left_px) as f32 / self.scale));
-            self.island.set_free(free);
+            let space = taskbar::free();
+            let x = |px| (px - self.left_px) as f32 / self.scale;
+            self.island.set_free(space.map(|s| (x(s.left), x(s.right))), space.is_some_and(|s| s.centered));
             let snap = media_snapshot();
             let wx = weather::current();
             let (island, gfx) = (&mut self.island, &self.gfx);
