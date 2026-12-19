@@ -20,8 +20,9 @@ use std::{
     path::{Path, PathBuf},
     process::{ChildStdin, Command as Command_, Stdio},
     sync::{
-        Arc, Mutex, OnceLock, mpsc,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
     time::{Duration, Instant},
 };
