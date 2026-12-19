@@ -54,10 +54,14 @@ pub fn sync(add: bool) {
             write(&path, &new);
         }
     }
-    let codex = home.join(".codex");
+    let codex = std::env::var_os("CODEX_HOME").filter(|p| !p.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"));
     if codex.is_dir() {
         let path = codex.join("config.toml");
-        let text = fs::read_to_string(&path).unwrap_or_default();
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return proto::warn!("agents", "hooks: {}: {e}", path.display()),
+        };
         if let Some(new) = merge_codex(&text, &exe, &name, add) {
             write(&path, &new);
         }
