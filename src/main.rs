@@ -192,6 +192,7 @@ struct App {
     monitor: RECT,
     /// How the taskbar looks right now, plus the Windows theme and accent.
     look: Option<look::Look>,
+    look_deferred: bool,
     /// When the unapplied settings warning was shown.
     guard_at: Option<Instant>,
     /// Theme from the config, and the one the window was built in.
@@ -523,6 +524,7 @@ fn spawn(instance: HINSTANCE, cfg: &Config) -> Result<()> {
                 theme: cfg.theme,
                 light,
                 look: None,
+                look_deferred: false,
                 guard_at: None,
                 glass,
                 bar_h,
@@ -890,6 +892,12 @@ impl App {
 
     /// Captures the system look: the taskbar strip under the island, the theme and the accent.
     fn capture_look(&mut self) {
+        // The strip comes from screen pixels. Fullscreen can precede the hide event, even at startup.
+        if HIDDEN.load(Ordering::Relaxed) || fullscreen_app_active(self.hwnd) {
+            self.look_deferred = true;
+            return;
+        }
+        self.look_deferred = false;
         // SAFETY: the class name is a static string.
         let Ok(tray) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }) else { return };
         let mut r = RECT::default();
@@ -1665,6 +1673,10 @@ impl App {
     fn sync_fullscreen(&mut self) {
         // A vertical taskbar has no room for the island; it hides just like under a game.
         let fullscreen = fullscreen_app_active(self.hwnd) || vertical();
+        if !fullscreen && self.look_deferred {
+            self.look_deferred = false;
+            request_look(self.hwnd);
+        }
         if fullscreen == HIDDEN.load(Ordering::Relaxed) {
             return;
         }
