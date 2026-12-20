@@ -122,6 +122,7 @@ pub enum Effect {
     Reveal(String),
     /// Open a path or address.
     Open(String),
+    SearchWindows(String),
     /// Copy to the clipboard.
     Copy(String),
 }
@@ -273,7 +274,7 @@ impl Launcher {
                 kind: Kind::Windows,
                 name: format!("{} «{query}»", tr.launcher_windows),
                 hint: "Windows".into(),
-                target: format!("search-ms:query={}", percent(&query)),
+                target: query.clone(),
             });
         }
 
@@ -305,7 +306,7 @@ impl Launcher {
                 files::opened(&item.target);
                 Effect::Open(item.target)
             }
-            Kind::Windows => Effect::Open(item.target),
+            Kind::Windows => Effect::SearchWindows(item.target),
             Kind::Module => {
                 self.recent().bump(&module_key(&item.target));
                 Effect::Invoke(item.target)
@@ -485,11 +486,6 @@ fn day_month(unix: u64) -> String {
         }
     }
     format!("{:02}.{:02}", local.wDay, local.wMonth)
-}
-
-/// Percent-encoding for a search address: everything except letters and digits.
-fn percent(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 /// The clipboard text, if there is any.

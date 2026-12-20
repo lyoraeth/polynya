@@ -161,6 +161,65 @@ pub fn reveal(path: String) {
     shell("open", "explorer.exe".into(), Some(format!("/select,\"{path}\"")));
 }
 
+pub fn search_windows(query: String) {
+    let task = std::thread::Builder::new().name("windows-search".into()).spawn(move || {
+        // SAFETY: this worker owns its COM apartment and drops all interfaces before teardown.
+        unsafe {
+            if let Err(e) = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok() {
+                proto::warn!("launcher", "initialize Windows Search: {e}");
+                return;
+            }
+            if let Err(e) = open_search_folder(&query) {
+                proto::warn!("launcher", "open Windows Search: {e}");
+            }
+            windows::Win32::System::Com::CoUninitialize();
+        }
+    });
+    if let Err(e) = task {
+        proto::warn!("launcher", "start Windows Search worker: {e}");
+    }
+}
+
+fn open_search_folder(query: &str) -> windows::core::Result<()> {
+    use windows::Win32::{
+        Storage::EnhancedStorage::PKEY_FileName,
+        System::{
+            Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+            Search::{CONDITION_CREATION_DEFAULT, Common::COP_VALUE_CONTAINS, ConditionFactory, ICondition, IConditionFactory2},
+        },
+        UI::Shell::{
+            FOLDERID_ComputerFolder, ISearchFolderItemFactory, IShellItemArray, SEE_MASK_IDLIST, SEE_MASK_NOASYNC, SHCreateShellItemArrayFromShellItem,
+            SHELLEXECUTEINFOW, SearchFolderItemFactory, ShellExecuteExW,
+        },
+    };
+
+    // Pass the folder directly to Explorer. Some systems have no search-ms protocol handler.
+    // SAFETY: the caller initialized COM. The item list lives through the synchronous shell
+    // call and is released on both success and failure.
+    unsafe {
+        let query = HSTRING::from(query);
+        let factory: IConditionFactory2 = CoCreateInstance(&ConditionFactory, None, CLSCTX_INPROC_SERVER)?;
+        let condition: ICondition = factory.CreateStringLeaf(&PKEY_FileName, COP_VALUE_CONTAINS, &query, PCWSTR::null(), CONDITION_CREATION_DEFAULT)?;
+        let computer: IShellItem = SHGetKnownFolderItem(&FOLDERID_ComputerFolder, KF_FLAG_DEFAULT, None)?;
+        let scope: IShellItemArray = SHCreateShellItemArrayFromShellItem(&computer)?;
+        let folder: ISearchFolderItemFactory = CoCreateInstance(&SearchFolderItemFactory, None, CLSCTX_INPROC_SERVER)?;
+        folder.SetDisplayName(&query)?;
+        folder.SetScope(&scope)?;
+        folder.SetCondition(&condition)?;
+        let pidl = folder.GetIDList()?;
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_IDLIST | SEE_MASK_NOASYNC,
+            lpIDList: pidl.cast(),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        let result = ShellExecuteExW(&mut info);
+        CoTaskMemFree(Some(pidl.cast()));
+        result
+    }
+}
+
 fn shell(verb: &'static str, target: String, params: Option<String>) {
     // SAFETY: COM is initialized first on this new thread; all strings outlive `ShellExecuteW`.
     let _ = std::thread::Builder::new().name("launch".into()).spawn(move || unsafe {

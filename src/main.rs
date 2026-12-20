@@ -1666,6 +1666,10 @@ impl App {
                 self.close_launcher(false);
                 launcher::apps::open(target);
             }
+            launcher::Effect::SearchWindows(query) => {
+                self.close_launcher(false);
+                launcher::apps::search_windows(query);
+            }
             launcher::Effect::Copy(text) => {
                 launcher::copy(&text);
                 self.close_launcher(true);
