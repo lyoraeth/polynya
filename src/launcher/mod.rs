@@ -231,13 +231,9 @@ impl Launcher {
         };
 
         let long = query.chars().count() >= FILES_FROM;
-        let hits = if long {
-            files::search(&query, crate::media_changed);
-            files::latest()
-        } else {
-            Vec::new()
-        };
-        let everything = files::available();
+        let results = files::search(if long { &query } else { "" }, crate::media_changed);
+        let everything = results.is_some();
+        let hits = results.unwrap_or_default();
         let tail = if long { if everything { hits.len().min(MIN_FILES) } else { 1 } } else { 0 };
         let app_room = MAX_ITEMS.saturating_sub(items.len() + tail);
         items.extend(found.into_iter().take(app_room).map(|h| match h {
