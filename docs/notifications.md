@@ -35,6 +35,8 @@ When the `agents` module is enabled, the core calls `polynya-agents.exe register
 3. **Cursor (`~/.cursor/hooks.json`):** hooks for `beforeSubmitPrompt`, `afterFileEdit`, `afterShellExecution`, `stop` and `sessionEnd`.
 4. **Kimi Code (`~/.kimi-code/config.toml`):** `[[hooks]]` entries for `TurnStarted`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `Stop`, `StopFailure`, `Interrupt` and `SessionEnd`, including background turns and permission waits.
 
+**Installation path for Claude Code, Cursor and Kimi Code.** Use a drive-letter path such as `C:\My Tools\Polynya`. Folder names may contain Unicode letters and digits, spaces, periods, hyphens and underscores. A path such as `C:\Dev&Work\Polynya` prevents shell hook registration. Polynya shows a warning and removes its previous hooks for these agents. Move the portable copy to a supported path, restart Polynya and restart any running agents. Codex receives an argument array and is exempt from this restriction.
+
 `polynya-agents.exe` itself does not stay in memory: the agent calls it on an event, the binary drops a JSON message into the island's pipe within a couple of milliseconds and exits (if the island is not running, it exits right away, always with a success code: a module error must not get in the agent's way).
 
 ---

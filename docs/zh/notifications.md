@@ -35,6 +35,8 @@ Polynya 为所有来源提供一个共享的通知堆栈：核心的内置指示
 3. **Cursor（`~/.cursor/hooks.json`）：** 为 `beforeSubmitPrompt`、`afterFileEdit`、`afterShellExecution`、`stop` 和 `sessionEnd` 注册钩子。
 4. **Kimi Code（`~/.kimi-code/config.toml`）：** 为 `TurnStarted`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PermissionRequest`、`Stop`、`StopFailure`、`Interrupt` 和 `SessionEnd` 写入 `[[hooks]]` 记录，包括后台回合和权限等待。
 
+**Claude Code、Cursor 和 Kimi Code 的安装路径要求。** 请使用带盘符的路径，例如 `C:\我的工具\Polynya`。文件夹名称可包含 Unicode 字母和数字、空格、英文句点、连字符和下划线。若路径包含其他字符，例如 `C:\Dev&Work\Polynya`，Polynya 会显示警告，移除之前为这些代理注册的钩子并跳过注册。请将便携版移到符合要求的路径，然后重启 Polynya 和正在运行的代理。Codex 使用参数数组，不受此限制。
+
 `polynya-agents.exe` 本身不会常驻内存：代理在事件发生时调用它，程序在几毫秒内把一条 JSON 消息发到“岛”的管道后立即退出（如果“岛”没有运行，它会马上退出，并且总是返回成功代码：模块的错误不应妨碍代理工作）。
 
 ---

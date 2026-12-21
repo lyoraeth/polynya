@@ -35,6 +35,8 @@ Polynya には、すべての発信元が共有する 1 つの通知スタック
 3. **Cursor（`~/.cursor/hooks.json`）：** `beforeSubmitPrompt`、`afterFileEdit`、`afterShellExecution`、`stop`、`sessionEnd` のフックを登録します。
 4. **Kimi Code（`~/.kimi-code/config.toml`）：** `TurnStarted`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PermissionRequest`、`Stop`、`StopFailure`、`Interrupt`、`SessionEnd` の `[[hooks]]` エントリーを登録します。バックグラウンドのターンと権限待ちにも対応します。
 
+**Claude Code、Cursor、Kimi Code のインストールパス。** `C:\ツール\Polynya` のようにドライブ文字で始まるパスを使用してください。フォルダー名には Unicode の文字と数字、半角スペース、ピリオド、ハイフン、アンダースコアが使えます。`C:\Dev&Work\Polynya` のように他の記号を含む場合、Polynya は警告を表示し、これらのエージェントに登録済みの自分のフックを削除して登録を見送ります。ポータブル版を対応する場所に移動し、Polynya と実行中のエージェントを再起動してください。Codex は引数の配列を受け取るため、この制限の対象外です。
+
 `polynya-agents.exe` 自体は常駐しません。エージェントがイベントのたびに呼び出し、数ミリ秒でアイランドのパイプに JSON を送ってすぐに終了します（アイランドが起動していなければすぐに終了し、終了コードは常に成功です。モジュールのエラーでエージェントの作業を妨げてはいけないためです）。
 
 ---

@@ -48,6 +48,16 @@ pub fn strings(lang: &str) -> &'static Strings {
     }
 }
 
+pub fn unsupported_path(lang: &str) -> Msg {
+    let (title, body) = match lang {
+        "ru" => ("Хуки не подключены", "Переместите Polynya в папку без спецсимволов и перезапустите её."),
+        "zh" => ("未启用钩子", "请将 Polynya 移至路径不含特殊字符的文件夹，然后重新启动。"),
+        "ja" => ("フックを登録できません", "パスに特殊文字を含まないフォルダーに Polynya を移して再起動してください。"),
+        _ => ("Hooks not registered", "Move Polynya to a folder without special characters in its path and restart it."),
+    };
+    chip("agents:path".into(), "fail", title.into(), body, "", "Claude Code · Cursor · Kimi", Some(15), false)
+}
+
 fn clock() -> String {
     // SAFETY: `GetLocalTime` has no preconditions.
     let t = unsafe { GetLocalTime() };
