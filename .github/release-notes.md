@@ -1,18 +1,18 @@
-Polynya 1.2.1 makes the notification stack fit more comfortably on crowded taskbars and fixes issues with module switching, media artwork, and fullscreen transitions.
+Polynya 1.2.2 is a security and maintenance release. It strengthens communication between the island and its modules, makes image previews and AI agent integrations safer, and fixes issues with Windows Search and notification package installation.
 
 ## What's new
 
-* **Grouped notifications.** The newest notification in a series takes one spot on the taskbar. For Windows notifications, a series is identified by the app and notification title. The compact stack shows one icon per series and keeps up to three hidden notifications, which you can open individually.
-* **A compact layout for crowded taskbars.** If a full notification chip cannot fit, Polynya shows the start of its title with a fading edge. In tighter spaces, only the compact stack remains. Its newest icon still changes when another notification arrives.
+* **Stronger isolation between Windows users.** Polynya restricts communication with its modules to the current Windows logon session. Built-in modules and the CLI check that the receiving process belongs to that session before sending messages, including notification contents and AI agent activity. The message format remains compatible with third-party integrations.
+* **Safer image previews.** Polynya validates images supplied by modules before opening them. Clicking a preview opens a temporary copy in the default Windows viewer. Animated GIFs retain their animation, while SVG files are rendered locally and opened as PNG images. Polynya rejects network paths and filesystem redirections.
+* **Safer AI agent hooks.** Polynya checks the installation path before registering hooks for Claude Code, Cursor, and Kimi Code. If the path contains unsupported special characters, Polynya removes its previous hooks and shows a warning. Spaces and Unicode letters remain supported. Codex uses a separate argument-based integration and is unaffected by this restriction.
 
 ## Fixes
 
-* **Module switching.** Turn a regular module off and back on in **Settings → Modules** to restart it without restarting Polynya. The previous process finishes before its replacement starts, and `polynya modules reload` refreshes hooks for enabled modules.
-* **Codex completion notifications.** The AI agents module now registers its completion hook in the directory set by `CODEX_HOME`. This restores the **Done** chip for Codex CLI sessions that use a custom profile directory.
-* **Fullscreen taskbar colors.** Polynya keeps the last captured taskbar colors while a fullscreen app covers the panel and samples the taskbar again after you leave fullscreen.
-* **Player artwork.** Wide artwork, including YouTube thumbnails, is center-cropped to a square with its proportions preserved.
-* **Terminal command notifications.** Polynya tracks which window actually received focus during a switch. This fixes missed transitions when you leave a terminal that was already active at startup or switch windows quickly.
-* **CI maintenance.** The CI workflow now requests read-only access to repository contents, addressing CodeQL warnings about implicit token permissions. Rust imports were also formatted to pass the CI formatting check.
+* **Windows Search fallback.** When Everything is unavailable, selecting **Search Windows for** in the launcher now opens File Explorer with the search results, including on systems where the `search-ms` protocol has no registered handler.
+* **Everything integration.** Polynya validates incoming search results and matches replies to their original queries to prevent malformed or outdated responses from disrupting file search. When Polynya is running with administrator privileges, the launcher falls back to Windows Search automatically.
+* **Windows notification package installation.** The experimental notification module now uses a protected temporary directory during installation. Temporary package files are cleaned up after setup, including when installation fails.
+* **Notification module restart.** Reinstalling the notification package no longer triggers a premature restart of the module while Windows is still registering it. Polynya waits for installation to finish before starting the module again.
+* **WinGet packaging.** All three WinGet manifests now use schema `1.28.0`. We're skipping the WinGet submission for this release. To install or update to 1.2.2, use Scoop or the downloads below.
 
 ---
 
@@ -20,8 +20,8 @@ Polynya 1.2.1 makes the notification stack fit more comfortably on crowded taskb
 
 | File | For whom |
 | :--- | :--- |
-| **`Polynya-1.2.1-x64-setup.exe`** | **Most people.** Installs for the current user, lets you pick modules, and can install Everything for file search. Updates in place and keeps your settings. |
-| **`Polynya-1.2.1-arm64-setup.exe`** | The same installer built natively for Windows on ARM. |
+| **`Polynya-1.2.2-x64-setup.exe`** | **Most people.** Installs for the current user, lets you pick modules, and can install Everything for file search. Updates in place and keeps your settings. |
+| **`Polynya-1.2.2-arm64-setup.exe`** | The same installer built natively for Windows on ARM. |
 | **`…-portable.zip` + `…-modules.zip`** | **Portable version.** Unpack both archives into the same folder and run `polynya.exe`. Settings and logs stay in that folder. |
 
 > **Requirements & SmartScreen**
