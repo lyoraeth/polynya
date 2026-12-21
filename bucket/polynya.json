@@ -1,27 +1,27 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A taskbar island and launcher for Windows 11.",
   "homepage": "https://github.com/lyoraeth/polynya",
   "license": "GPL-3.0-or-later",
   "architecture": {
     "64bit": {
       "url": [
-        "https://github.com/lyoraeth/polynya/releases/download/v1.2.0/Polynya-1.2.0-x64-portable.zip",
-        "https://github.com/lyoraeth/polynya/releases/download/v1.2.0/Polynya-1.2.0-x64-modules.zip"
+        "https://github.com/lyoraeth/polynya/releases/download/v1.2.1/Polynya-1.2.1-x64-portable.zip",
+        "https://github.com/lyoraeth/polynya/releases/download/v1.2.1/Polynya-1.2.1-x64-modules.zip"
       ],
       "hash": [
-        "898214D1E3AB713D8B5F579B4F64E7DADED6C790747E5AFDC2542C9E76BA4C5B",
-        "E6850C96B9B1AED71CF7A94464D6DCD2C9375553075BEEA946AC90E02948A566"
+        "B93EFD25D7717AADC78631F511A6FBDBF347C98FD0B2992D598FA46DED5200B0",
+        "90C6845953662CB6C55741AF64BEEBA2BBB9A9D4599A648B9CB3E851A23DC7E1"
       ]
     },
     "arm64": {
       "url": [
-        "https://github.com/lyoraeth/polynya/releases/download/v1.2.0/Polynya-1.2.0-arm64-portable.zip",
-        "https://github.com/lyoraeth/polynya/releases/download/v1.2.0/Polynya-1.2.0-arm64-modules.zip"
+        "https://github.com/lyoraeth/polynya/releases/download/v1.2.1/Polynya-1.2.1-arm64-portable.zip",
+        "https://github.com/lyoraeth/polynya/releases/download/v1.2.1/Polynya-1.2.1-arm64-modules.zip"
       ],
       "hash": [
-        "89814C6C4028B073942C27AD9BB75767A4F62CC951DD678EA6B9BAB1E0D8EB96",
-        "91091DC7AB143D74D724E0462FD888C58BA70BD467ADF98B2F94343950DCA788"
+        "718EB981D3CF35B04E1753F401C670F716249EDB5409443827420AED82BC32E5",
+        "73135D608C58AC02C2F252BE616C276FADBC92E569F2BE6F15C989EC5DE8A31A"
       ]
     }
   },
