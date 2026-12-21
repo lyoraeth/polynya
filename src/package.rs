@@ -21,7 +21,9 @@ use windows::{
     Foundation::Uri,
     Management::Deployment::{AddPackageOptions, PackageManager},
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree},
+        Foundation::{
+            CloseHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, GetLastError, HANDLE, HLOCAL, LocalFree, WAIT_ABANDONED, WAIT_FAILED, WAIT_OBJECT_0,
+        },
         Security::{
             Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
             PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
@@ -30,7 +32,7 @@ use windows::{
         System::{
             Com::{CLSCTX_LOCAL_SERVER, CoCreateGuid, CoCreateInstance},
             SystemInformation::GetSystemWindowsDirectoryW,
-            Threading::{INFINITE, WaitForSingleObject},
+            Threading::{CreateMutexW, INFINITE, OpenMutexW, ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject},
         },
         UI::{
             Shell::{
@@ -40,12 +42,13 @@ use windows::{
             WindowsAndMessaging::SW_HIDE,
         },
     },
-    core::{HSTRING, Result, w},
+    core::{Error, HSTRING, Owned, PCWSTR, Result, w},
 };
 
 const NAME: &str = "Polynya.Notify";
 const PUBLISHER: &str = "CN=Polynya, OID.2.25.311729368913984317654407730594956997722=1";
 const APP_ID: &str = "Notify";
+const SETUP_MUTEX: PCWSTR = w!("Polynya.Notify.setup");
 /// Version from `modules/notify/package/AppxManifest.xml`: an older installed one is reinstalled.
 const VERSION: (u16, u16, u16, u16) = (1, 0, 1, 0);
 static MSIX: &[u8] = include_bytes!("../modules/notify/polynya-notify.msix");
@@ -149,10 +152,43 @@ pub fn setup(folder: &Path) -> Result<()> {
     opts.SetAllowUnsigned(true)?;
     opts.SetExternalLocationUri(&Uri::CreateUri(&HSTRING::from(uri(folder)))?)?;
     let manager = PackageManager::new()?;
-    if installed().is_some() {
-        remove()?;
+    // Removing the package terminates notify. Hold ownership until deployment finishes
+    // so the core's process watcher cannot reactivate it in the gap.
+    // SAFETY: the name is static. Only the creator owns and releases the mutex.
+    let lock = unsafe { Owned::new(CreateMutexW(None, true, SETUP_MUTEX)?) };
+    // SAFETY: read the creation status before making another Windows call.
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        return Err(ERROR_ALREADY_EXISTS.into());
     }
-    manager.AddPackageByUriAsync(&source, &opts)?.join().map(|_| ())
+    let result = (|| {
+        if installed().is_some() {
+            remove()?;
+        }
+        manager.AddPackageByUriAsync(&source, &opts)?.join().map(|_| ())
+    })();
+    // SAFETY: this thread acquired the new mutex above, including on deployment failure.
+    unsafe { ReleaseMutex(*lock)? };
+    result
+}
+
+/// Called only on the process watcher thread. False means this was a normal process exit.
+pub fn wait_for_setup() -> Result<bool> {
+    // SAFETY: the name is static and the handle remains open until the wait completes.
+    unsafe {
+        let lock = match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, SETUP_MUTEX) {
+            Ok(h) => Owned::new(h),
+            Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        match WaitForSingleObject(*lock, 60_000) {
+            WAIT_OBJECT_0 | WAIT_ABANDONED => {
+                ReleaseMutex(*lock)?;
+                Ok(true)
+            }
+            WAIT_FAILED => Err(Error::from_thread()),
+            _ => Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "notification setup timed out").into()),
+        }
+    }
 }
 
 #[test]

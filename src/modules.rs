@@ -517,14 +517,27 @@ fn launch_packaged(m: Manifest, aumid: String, retry: bool) {
         if let Ok(h) = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, pid) } {
             crate::package::wait(h);
         }
-        proto::warn!("modules", "{} exited{}", m.id, if retry { ", restarting" } else { "" });
-        // A restarted module starts with the rollback itself; a parallel one is not needed.
-        if retry {
-            launch_packaged(m, aumid, false);
-        } else {
-            restore(&m);
-            PACKAGED.lock().map(|mut r| r.retain(|id| id != &m.id)).ok();
+        // Keep the running slot reserved while setup completes. WM_APP_PACKAGE may arrive
+        // before this thread wakes up and must not start a second instance.
+        match crate::package::wait_for_setup() {
+            Ok(true) => {
+                if !off(&crate::config::load()).contains(&m.id)
+                    && let crate::package::State::Ready(new_id) = crate::package::state(&m.folder)
+                {
+                    proto::info!("modules", "{}: starting after package setup", m.id);
+                    return launch_packaged(m, new_id, true);
+                }
+            }
+            Ok(false) => {
+                proto::warn!("modules", "{} exited{}", m.id, if retry { ", restarting" } else { "" });
+                if retry {
+                    return launch_packaged(m, aumid, false);
+                }
+            }
+            Err(e) => proto::error!("modules", "{}: wait for package setup: {e}", m.id),
         }
+        restore(&m);
+        PACKAGED.lock().map(|mut r| r.retain(|id| id != &m.id)).ok();
     });
 }
 
