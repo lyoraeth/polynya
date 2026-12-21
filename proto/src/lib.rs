@@ -7,40 +7,29 @@
 //! behavior regardless of whether a module is built-in or external. The transport layer
 //! (currently session-specific named pipes) can be changed without modifying module logic.
 
+mod pipe;
+
+pub use pipe::{create_pipe, pipe, send};
 use std::{
     path::{Path, PathBuf},
     sync::{
         OnceLock,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, ERROR_PIPE_BUSY, GENERIC_WRITE},
+        Foundation::CloseHandle,
         Globalization::GetUserDefaultUILanguage,
-        Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING, WriteFile},
         System::{
-            Pipes::WaitNamedPipeW,
-            RemoteDesktop::ProcessIdToSessionId,
             SystemInformation::GetLocalTime,
-            Threading::{GetCurrentProcessId, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+            Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
         },
     },
-    core::{HSTRING, PCWSTR, w},
+    core::{PCWSTR, w},
 };
-
-/// Returns the session-specific named pipe path to prevent cross-session message leakage.
-pub fn pipe() -> HSTRING {
-    let mut session = 0u32;
-    // SAFETY: `session` is a valid out pointer for the call.
-    unsafe {
-        let _ = ProcessIdToSessionId(GetCurrentProcessId(), &mut session);
-    }
-    HSTRING::from(format!(r"\\.\pipe\Polynya-{session}"))
-}
 
 /// Mutex name to detect if the core process is currently running.
 pub const INSTANCE_MUTEX: PCWSTR = w!("Polynya.single-instance");
@@ -298,34 +287,6 @@ pub fn core_running() -> bool {
         }
         Err(_) => false,
     }
-}
-
-/// Sends a message to the running core.
-///
-/// Retries briefly if the pipe is busy (core is processing the previous message).
-/// Fails immediately if the core is not running, preventing module hangs.
-pub fn send(msg: &Msg) -> Result<(), String> {
-    let data = serde_json::to_vec(msg).map_err(|e| e.to_string())?;
-    for _ in 0..20 {
-        // SAFETY: the pipe name HSTRING outlives the call; other pointers are null.
-        let opened = unsafe { CreateFileW(&pipe(), GENERIC_WRITE.0, FILE_SHARE_NONE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) };
-        match opened {
-            Ok(h) => {
-                // SAFETY: `h` is the pipe just opened, and `data` outlives the synchronous write.
-                let res = unsafe { WriteFile(h, Some(&data), None, None) };
-                // SAFETY: `h` is closed exactly once.
-                let _ = unsafe { CloseHandle(h) };
-                return res.map_err(|e| e.to_string());
-            }
-            // SAFETY: the pipe name HSTRING outlives the call.
-            Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => unsafe {
-                let _ = WaitNamedPipeW(&pipe(), 500);
-            },
-            Err(_) if core_running() => std::thread::sleep(Duration::from_millis(10)),
-            Err(e) => return Err(format!("Polynya is not running ({e})")),
-        }
-    }
-    Err("the Polynya pipe is busy".into())
 }
 
 /// Parses a `#rrggbb` hex string into an RGB array.

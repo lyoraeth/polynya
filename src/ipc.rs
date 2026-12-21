@@ -9,12 +9,9 @@
 use std::{sync::Mutex, time::Duration};
 
 use windows::Win32::{
-    Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, HANDLE},
-    Storage::FileSystem::{PIPE_ACCESS_INBOUND, ReadFile},
-    System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
-        PIPE_WAIT,
-    },
+    Foundation::{ERROR_PIPE_CONNECTED, HANDLE},
+    Storage::FileSystem::ReadFile,
+    System::Pipes::{ConnectNamedPipe, DisconnectNamedPipe},
 };
 
 use crate::{icons::Icon, island::zone::Note};
@@ -75,31 +72,19 @@ pub fn start(notify: fn()) {
 }
 
 fn serve(notify: fn()) {
-    let name = proto::pipe();
-    loop {
-        // SAFETY: `name` is a valid null-terminated pipe name that outlives the call.
-        let pipe = unsafe {
-            CreateNamedPipeW(
-                &name,
-                PIPE_ACCESS_INBOUND,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                PIPE_UNLIMITED_INSTANCES,
-                0,
-                MAX_MSG as u32,
-                0,
-                None,
-            )
-        };
-        if pipe.is_invalid() {
-            // SAFETY: reads the calling thread's last-error value; no preconditions.
-            proto::error!("ipc", "create pipe: {:?}", unsafe { GetLastError() });
+    let pipe = match proto::create_pipe() {
+        Ok(pipe) => pipe,
+        Err(e) => {
+            proto::error!("ipc", "create pipe: {e}");
             return;
         }
-        let data = receive(pipe);
-        // SAFETY: `pipe` is a valid handle created above and closed exactly once here.
-        unsafe {
-            let _ = DisconnectNamedPipe(pipe);
-            let _ = CloseHandle(pipe);
+    };
+    loop {
+        let data = receive(*pipe);
+        // SAFETY: the server owns this handle for the entire loop. Disconnect only the client.
+        if let Err(e) = unsafe { DisconnectNamedPipe(*pipe) } {
+            proto::error!("ipc", "disconnect pipe: {e}");
+            return;
         }
         match serde_json::from_slice::<Msg>(&data) {
             Ok(m) => {
@@ -121,7 +106,9 @@ fn receive(pipe: HANDLE) -> Vec<u8> {
     // synchronous read.
     unsafe {
         // A client may connect between creating the pipe and waiting; that is a success too.
-        if ConnectNamedPipe(pipe, None).is_err() && GetLastError() != ERROR_PIPE_CONNECTED {
+        if let Err(e) = ConnectNamedPipe(pipe, None)
+            && e.code() != ERROR_PIPE_CONNECTED.to_hresult()
+        {
             return data;
         }
         let mut buf = [0u8; 4096];
