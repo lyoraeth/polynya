@@ -121,6 +121,8 @@ jobs:
   winget:
     name: Submit WinGet manifest
     needs: manifests
+    # Hold 1.2.2 while the initial catalog submission is under review.
+    if: needs.manifests.outputs.version != '1.2.2'
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v7
