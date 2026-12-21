@@ -294,7 +294,7 @@ fn parse(b: &[u8]) -> Option<Vec<Hit>> {
     }
     let table_end = HEADER + count as usize * ITEM_SIZE;
     let mut hits = Vec::with_capacity(count as usize);
-    for item in b.get(HEADER..table_end)?.chunks_exact(ITEM_SIZE) {
+    for item in b.get(HEADER..table_end)?.as_chunks::<ITEM_SIZE>().0 {
         let flags = dword(item, 0)?;
         let data = dword(item, 4)? as usize;
         if !(table_end..b.len()).contains(&data) {
