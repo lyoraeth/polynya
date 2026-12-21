@@ -194,11 +194,11 @@ hotkey.devtools.convert =
 
 | 字段 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `path` | `null` | 图片文件的绝对路径。不接受相对路径或 URL。 |
+| `path` | `null` | 本地磁盘上的绝对路径。不支持网络驱动器、UNC 路径、设备路径、备用数据流和重解析点。 |
 | `data` | `null` | Base64 编码的图片字节，是 `path` 的替代方式；不能同时提供两者。 |
 | `mime` | `null` | 使用 `data` 时必填：`image/png`、`image/jpeg`、`image/svg+xml`、`image/gif`、`image/bmp`、`image/x-icon`、`image/tiff` 或 `image/webp`。 |
 | `alt` | `""` | 无障碍文本，以及加载中或解码失败时显示的占位文本。 |
-| `preview` | `false` | 点击后使用 Windows 中该格式的默认应用打开原图。嵌入数据会先写入临时文件。 |
+| `preview` | `false` | 点击后，使用 Windows 默认应用打开经过解码和格式验证的临时副本。SVG 会转换为长边不超过 2048 像素的 PNG。Polynya 退出时会尝试删除临时副本。 |
 | `width`、`height` | `null` | 可选的原始尺寸，用于在解码前预留宽高比。 |
 
 位图通过 Windows Imaging Component (WIC) 解码，SVG 通过 `resvg` 渲染；外部链接资源会被忽略。SVG 文本可使用已安装字体和 CJK 回退字体，只有包含文本时才加载系统字体目录。解码在后台进行并缓存，不会逐帧重复。全宽图片高度上限为 360 DIP，缩略图从中心裁剪为 56×56 DIP。

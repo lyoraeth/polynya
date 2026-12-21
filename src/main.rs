@@ -2331,6 +2331,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     }
                 });
                 if QUITTING.load(Ordering::Relaxed) {
+                    images::clear_previews();
                     PostQuitMessage(0);
                 } else {
                     // The window went away with the taskbar (Explorer restart): recreate it.

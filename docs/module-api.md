@@ -194,11 +194,11 @@ Use an `ImageRef` in an `item`, an `image` row or a chip. It has exactly one sou
 
 | Field | Default | Description |
 | :--- | :--- | :--- |
-| `path` | `null` | Absolute path to an image file. Relative paths and URLs are not accepted. |
+| `path` | `null` | Absolute file path on a local drive. Network drives, UNC paths, device paths, alternate streams and reparse points are unsupported. |
 | `data` | `null` | Base64-encoded image bytes. Required alternative to `path`; do not pass both. |
 | `mime` | `null` | Required for `data`: `image/png`, `image/jpeg`, `image/svg+xml`, `image/gif`, `image/bmp`, `image/x-icon`, `image/tiff` or `image/webp`. |
 | `alt` | `""` | Accessibility text and the placeholder while loading or after a decoding error. |
-| `preview` | `false` | Opens the original image in the Windows default app for its format when the user clicks it. Embedded data is written to a temporary file first. |
+| `preview` | `false` | On click, opens a temporary copy in the default Windows viewer after decoding and checking the format. SVG opens as a PNG up to 2048 pixels on its longest side. Polynya attempts to remove copies on exit. |
 | `width`, `height` | `null` | Optional dimensions of the original, used to reserve the aspect ratio before decoding. |
 
 Raster formats are decoded through Windows Imaging Component (WIC). SVG is rendered with `resvg`; externally linked resources are ignored. Text in SVG can use installed fonts and CJK fallbacks; the system font catalog is loaded only when an SVG contains text. Decoding happens in the background and is cached, never repeated per frame. A full-width image is contained within 360 DIP of height, while a thumbnail is center-cropped to 56×56 DIP.
