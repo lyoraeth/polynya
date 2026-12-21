@@ -27,8 +27,9 @@ $winget = Join-Path $versionDir "winget/manifests/l/lyoraeth/Polynya/$Version"
 $scoop = Join-Path $versionDir 'scoop/bucket'
 New-Item -ItemType Directory -Path $winget, $scoop -Force | Out-Null
 $encoding = [Text.UTF8Encoding]::new($false)
+$wingetSchemaVersion = '1.28.0'
 $installer = @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.${wingetSchemaVersion}.schema.json
 PackageIdentifier: lyoraeth.Polynya
 PackageVersion: $Version
 MinimumOSVersion: 10.0.22000.0
@@ -55,10 +56,10 @@ foreach ($arch in 'x64', 'arm64') {
     $name = "Polynya-$Version-$arch-setup.exe"
     $installer += "`n- Architecture: $arch`n  InstallerUrl: $baseUrl/$name`n  InstallerSha256: $($hashes[$name])"
 }
-$installer += "`nManifestType: installer`nManifestVersion: 1.10.0`n"
+$installer += "`nManifestType: installer`nManifestVersion: $wingetSchemaVersion`n"
 [IO.File]::WriteAllText((Join-Path $winget 'lyoraeth.Polynya.installer.yaml'), $installer, $encoding)
 [IO.File]::WriteAllText((Join-Path $winget 'lyoraeth.Polynya.locale.en-US.yaml'), @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.${wingetSchemaVersion}.schema.json
 PackageIdentifier: lyoraeth.Polynya
 PackageVersion: $Version
 PackageLocale: en-US
@@ -73,15 +74,15 @@ ShortDescription: A taskbar island and launcher for Windows 11.
 Moniker: polynya
 ReleaseNotesUrl: https://github.com/lyoraeth/polynya/releases/tag/v$Version
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: $wingetSchemaVersion
 "@, $encoding)
 [IO.File]::WriteAllText((Join-Path $winget 'lyoraeth.Polynya.yaml'), @"
-# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.${wingetSchemaVersion}.schema.json
 PackageIdentifier: lyoraeth.Polynya
 PackageVersion: $Version
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.10.0
+ManifestVersion: $wingetSchemaVersion
 "@, $encoding)
 $manifest = [ordered]@{
     version = $Version
